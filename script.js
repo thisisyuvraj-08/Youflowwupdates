@@ -141,7 +141,7 @@ document.addEventListener('DOMContentLoaded', function() {
 // FIREBASE SDKs - Imported from index.html
 import { initializeApp } from "https://www.gstatic.com/firebasejs/9.6.1/firebase-app.js";
 import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/9.6.1/firebase-auth.js";
-import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/9.6.1/firebase-firestore.js";
+import { getFirestore, doc, getDoc, setDoc, collection, query, where, orderBy, limit, getDocs } from "https://www.gstatic.com/firebasejs/9.6.1/firebase-firestore.js";
 import { getAnalytics } from "https://www.gstatic.com/firebasejs/9.6.1/firebase-analytics.js";
 
 // ============ Minimalist Animated Intro Logic ============
@@ -187,6 +187,7 @@ function getDefaultUserData() {
     return {
         profileName: "Floww User",
         totalFocusMinutes: 0,
+        totalFocusSeconds: 0,
         totalSessions: 0,
         streakCount: 0,
         bestStreak: 0,
@@ -195,6 +196,7 @@ function getDefaultUserData() {
         todaySessions: 0,
         lastSessionDate: null,
         weeklyFocus: {},
+        weeklyFocusSeconds: {},
         todos: [],
         journalEntries: {},
         timetable: {},
@@ -230,11 +232,101 @@ let currentUserData = {};
 let userDataRef = null;
 
 // ===================================================================================
+// LEADERBOARD HELPERS (Public Users projection)
+// ===================================================================================
+function getTodayKey() {
+    return new Date().toISOString().slice(0, 10);
+}
+
+async function updatePublicUserDoc() {
+    try {
+        if (isGuestMode || !auth.currentUser) return;
+        const today = getTodayKey();
+        const sec = (currentUserData.weeklyFocusSeconds && currentUserData.weeklyFocusSeconds[today]) || (((currentUserData.weeklyFocus && currentUserData.weeklyFocus[today]) || 0) * 60);
+        const minutesFloat = sec / 60;
+        const profileName = currentUserData.profileName || "Floww User";
+        const ref = doc(db, 'publicUsers', auth.currentUser.uid);
+        await setDoc(ref, {
+            profileName,
+            todayFocusMinutes: parseFloat(minutesFloat.toFixed(2)),
+            date: today
+        }, { merge: true });
+        // Instantly refresh leaderboard after successful write
+        await refreshLeaderboard();
+    } catch (e) {
+        console.error('Error updating public user doc:', e);
+    }
+}
+
+let leaderboardInterval = null;
+async function refreshLeaderboard() {
+    try {
+        const listEl = document.getElementById('leaderboard-list');
+        if (!listEl) return;
+        const today = getTodayKey();
+        // Query only today's docs; sort and limit client-side to avoid composite index requirements
+        const q = query(
+            collection(db, 'publicUsers'),
+            where('date', '==', today)
+        );
+        const snap = await getDocs(q);
+        let entries = [];
+        snap.forEach(docSnap => {
+            const d = docSnap.data() || {};
+            const minutesRaw = d.todayFocusMinutes;
+            const minutes = typeof minutesRaw === 'number' && isFinite(minutesRaw) ? Math.max(0, minutesRaw) : 0;
+            entries.push({
+                name: d.profileName || 'Floww User',
+                minutes
+            });
+        });
+        // Sort desc by minutes and take top 10
+        entries.sort((a, b) => b.minutes - a.minutes);
+        entries = entries.slice(0, 10);
+
+        listEl.innerHTML = '';
+        entries.forEach((e, idx) => {
+            const li = document.createElement('li');
+            const hours = e.minutes / 60;
+            let medal = '';
+            if (idx === 0) medal = '🥇';
+            else if (idx === 1) medal = '🥈';
+            else if (idx === 2) medal = '🥉';
+            li.innerHTML = `<span class="rank">${idx + 1} ${medal}</span><span class="name">${e.name}</span><span class="value">${hours.toFixed(2)}h</span>`;
+            listEl.appendChild(li);
+        });
+        // Fill up to 10 with placeholders if needed
+        for (let i = entries.length; i < 10; i++) {
+            const li = document.createElement('li');
+            li.classList.add('placeholder');
+            li.innerHTML = `<span class="rank">${i + 1}</span><span class="name">—</span><span class="value">0.00h</span>`;
+            listEl.appendChild(li);
+        }
+    } catch (e) {
+        console.error('Failed to refresh leaderboard:', e);
+    }
+}
+
+function startLeaderboard() {
+    refreshLeaderboard();
+    if (leaderboardInterval) clearInterval(leaderboardInterval);
+    leaderboardInterval = setInterval(refreshLeaderboard, 180000); // every 3 minutes
+}
+
+function stopLeaderboard() {
+    if (leaderboardInterval) clearInterval(leaderboardInterval);
+    leaderboardInterval = null;
+    const listEl = document.getElementById('leaderboard-list');
+    if (listEl) listEl.innerHTML = '';
+}
+
+// ===================================================================================
 // GLOBAL STATE & VARIABLES
 // ===================================================================================
 let timerInterval, isRunning = false, isWorkSession = true, sessionCount = 0;
 let endTime = 0, timeLeft;
 let workDuration, shortBreakDuration, longBreakDuration;
+let baseWorkDuration = null; // store settings-based work session length for restore when no task focus
 let sessionStartTime = null;
 let totalAwayTime = 0;
 let lastPauseTimestamp = null;
@@ -243,6 +335,32 @@ let animationFrameId = null;
 let isSnowActive = false, isRainActive = false, isSakuraActive = false;
 let lastSnowSpawn = 0, lastRainSpawn = 0, lastSakuraSpawn = 0;
 const SNOW_INTERVAL = 200, RAIN_INTERVAL = 50, SAKURA_INTERVAL = 500;
+
+// Task-specific session focus
+let activeTaskIndex = null; // index in currentUserData.todos; null means no task-specific focus
+
+// Warn user before leaving if a timer is running (close, reload, or back nav)
+let leaveWarningEnabled = false;
+function handleBeforeUnload(e) {
+    if (!isRunning) return;
+    e.preventDefault();
+    // Most modern browsers ignore custom text; setting returnValue triggers the generic prompt
+    e.returnValue = '';
+    return '';
+}
+function enableLeaveWarning() {
+    if (leaveWarningEnabled) return;
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    // Some browsers rely on onbeforeunload to trigger the prompt reliably
+    window.onbeforeunload = handleBeforeUnload;
+    leaveWarningEnabled = true;
+}
+function disableLeaveWarning() {
+    if (!leaveWarningEnabled) return;
+    window.removeEventListener('beforeunload', handleBeforeUnload);
+    window.onbeforeunload = null;
+    leaveWarningEnabled = false;
+}
 
 // ACCOUNTABILITY AI STATE
 const faceapi = window.faceapi;
@@ -367,11 +485,13 @@ onAuthStateChanged(auth, user => {
         DOMElements.authModal.classList.remove('visible');
         userDataRef = doc(db, "users", user.uid);
         loadUserData();
+        startLeaderboard();
     } else if (!isGuestMode) {
         DOMElements.appContainer.classList.add('hidden');
         DOMElements.authModal.classList.add('visible');
         if (timerInterval) clearInterval(timerInterval);
         isRunning = false;
+        stopLeaderboard();
     }
 });
 
@@ -396,6 +516,7 @@ function loadUserData() {
                 if (currentUserData.todaySessions === undefined) currentUserData.todaySessions = 0;
             }
             initializeAppState();
+            updatePublicUserDoc();
         });
     }
 }
@@ -420,6 +541,10 @@ function updateTimerDisplay() {
 
 function updateUIState() {
     DOMElements.statusDisplay.textContent = isWorkSession ? "Work Session" : "Break Time";
+    // Glow states for status when running
+    DOMElements.statusDisplay.classList.toggle('glow-work', isRunning && isWorkSession);
+    DOMElements.statusDisplay.classList.toggle('glow-break', isRunning && !isWorkSession);
+
     DOMElements.playIcon.classList.toggle('hidden', isRunning);
     DOMElements.pauseIcon.classList.toggle('hidden', !isRunning);
     DOMElements.playPauseBtn.setAttribute('aria-label', isRunning ? 'Pause Timer' : 'Start Timer');
@@ -442,9 +567,14 @@ function playRandomSound(type) {
 function startTimer(isResume = false) {
     if (isRunning) return;
     isRunning = true;
+    enableLeaveWarning();
     if (isWorkSession) {
-        if (isResume) DOMElements.sounds.resumeAlert.play();
-        else playRandomSound('start');
+        if (isResume) {
+            DOMElements.sounds.resumeAlert.play();
+        } else if (!sessionStartTime) {
+            // Play start sound only on fresh work session start (not resume)
+            playRandomSound('start');
+        }
     }
     if (!sessionStartTime) sessionStartTime = Date.now();
     if (lastPauseTimestamp) {
@@ -479,6 +609,7 @@ function pauseTimer(isAuto = false) {
     if (!isRunning) return;
     clearInterval(timerInterval);
     isRunning = false;
+    disableLeaveWarning();
     if (!isAuto) {
         pauseWasManual = true;
         DOMElements.sounds.pauseAlert.play();
@@ -496,52 +627,102 @@ function resetTimer() {
     stopFaceDetection();
     stopPoseDetection();
     isRunning = false;
+    disableLeaveWarning();
     isWorkSession = true;
     sessionCount = 0;
     timeLeft = workDuration;
     sessionStartTime = null;
     totalAwayTime = 0;
     updateTimerDisplay();
-    updateUIState();
+updateUIState();
+updateFocusedTaskIndicator();
 }
 
 function endSession() {
-    const timeFocusedSec = workDuration - timeLeft;
-    const minutesFocused = Math.floor(timeFocusedSec / 60);
-    handleEndOfWorkSession(minutesFocused, false);
-    // Always play bad meme sound on early end
-    playRandomSound('bad');
+    const sessionSeconds = Math.max(0, Math.round(workDuration - timeLeft));
+    handleEndOfWorkSession(sessionSeconds, false);
+    // Only play bad meme on early end of a WORK session
+    if (isWorkSession) playRandomSound('bad');
     showSessionReview();
     resetTimer();
 }
 
 function handleSessionCompletion() {
-    const minutesFocused = Math.floor(workDuration / 60);
-    handleEndOfWorkSession(minutesFocused, true);
-    // Always play good meme sound on full session complete
-    playRandomSound('good');
-    showCompletionPopup();
-    if (isAccountabilityOn) showSessionReview();
-    sessionCount++;
-    isWorkSession = false;
-    timeLeft = (sessionCount % 4 === 0) ? longBreakDuration : shortBreakDuration;
-    sessionStartTime = null;
-    totalAwayTime = 0;
-    updateTimerDisplay();
-    updateUIState();
-    startTimer();
+    if (isWorkSession) {
+        // Work session finished
+        const sessionSeconds = Math.max(0, Math.round(workDuration - timeLeft));
+        handleEndOfWorkSession(sessionSeconds, true);
+        // Only play good meme for work completion
+        playRandomSound('good');
+        showCompletionPopup();
+        if (isAccountabilityOn) showSessionReview();
+        sessionCount++;
+        isWorkSession = false;
+        timeLeft = (sessionCount % 4 === 0) ? longBreakDuration : shortBreakDuration;
+        sessionStartTime = null;
+        totalAwayTime = 0;
+        updateTimerDisplay();
+        updateUIState();
+        startTimer();
+    } else {
+        // Break finished — switch back to work without memes or stats
+        isWorkSession = true;
+        sessionStartTime = null;
+        totalAwayTime = 0;
+        // Use remaining estimate if a task is selected; otherwise default work duration
+        const remainingSec = getFocusedTaskRemainingSeconds();
+        if (remainingSec && remainingSec > 0) {
+            timeLeft = remainingSec;
+        } else {
+            timeLeft = workDuration;
+        }
+        updateTimerDisplay();
+        updateUIState();
+        startTimer();
+    }
 }
 
-function handleEndOfWorkSession(minutesFocused, sessionCompleted) {
+function handleEndOfWorkSession(sessionSeconds, sessionCompleted) {
     stopFaceDetection();
     stopPoseDetection();
     stopVideo();
-    if (minutesFocused > 0) {
-        currentUserData.totalFocusMinutes = (currentUserData.totalFocusMinutes || 0) + minutesFocused;
+
+    // If a task is focused, attribute this session's time (in seconds) to it as well
+    if (activeTaskIndex !== null && currentUserData.todos && currentUserData.todos[activeTaskIndex] && !currentUserData.todos[activeTaskIndex].completed) {
+        const t = currentUserData.todos[activeTaskIndex];
+        if (!Number.isFinite(t.loggedSeconds)) t.loggedSeconds = 0;
+        t.loggedSeconds += Math.max(0, Math.round(sessionSeconds));
+        // Auto-complete task if estimate is met or exceeded
+        const estSec = (Number.isFinite(t.estimateMinutes) ? t.estimateMinutes : 0) * 60;
+        if (estSec > 0 && t.loggedSeconds >= estSec) {
+            t.loggedSeconds = estSec; // cap to estimate
+            t.completed = true;
+            // Celebrate auto-complete just like manual completion
+            try { playCompleteSound(); } catch {}
+            try { showConfetti(); } catch {}
+        }
+        // Clear focus after ending a session
+        activeTaskIndex = null;
+        // Persist and refresh UI/progress
+        saveUserData();
+        loadTodos();
+        updateFocusedTaskIndicator();
+    }
+
+const secondsFocused = Math.max(0, Math.round(sessionSeconds));
+    const minutesFocused = Math.floor(secondsFocused / 60);
+    if (secondsFocused > 0) {
+        currentUserData.totalFocusSeconds = (currentUserData.totalFocusSeconds || 0) + secondsFocused;
+        currentUserData.totalFocusMinutes = Math.floor((currentUserData.totalFocusSeconds || 0) / 60);
         currentUserData.totalSessions = (currentUserData.totalSessions || 0) + 1;
         
         // Update today's sessions count
         const today = new Date().toISOString().slice(0, 10);
+        if (!currentUserData.weeklyFocusSeconds) currentUserData.weeklyFocusSeconds = {};
+        currentUserData.weeklyFocusSeconds[today] = (currentUserData.weeklyFocusSeconds[today] || 0) + secondsFocused;
+        if (!currentUserData.weeklyFocus) currentUserData.weeklyFocus = {};
+        currentUserData.weeklyFocus[today] = Math.floor((currentUserData.weeklyFocusSeconds[today] || 0) / 60);
+
         if (currentUserData.lastSessionDate !== today) {
             currentUserData.todaySessions = 1;
             currentUserData.lastSessionDate = today;
@@ -549,56 +730,58 @@ function handleEndOfWorkSession(minutesFocused, sessionCompleted) {
             currentUserData.todaySessions = (currentUserData.todaySessions || 0) + 1;
         }
         
-        // Update longest session
+        // Update longest session (in minutes)
         if (minutesFocused > currentUserData.longestSession) {
             currentUserData.longestSession = minutesFocused;
         }
         
-        // Update streak
-        updateStreak();
-        
-        if (!currentUserData.weeklyFocus) currentUserData.weeklyFocus = {};
-        currentUserData.weeklyFocus[today] = (currentUserData.weeklyFocus[today] || 0) + minutesFocused;
+        // Update streak and animate changes
+        const streakChange = updateStreak();
+        if (streakChange && streakChange.change === 'inc') {
+            try { DOMElements.sounds.resumeAlert.play(); } catch {}
+            showStreakAnimation('increase', streakChange.newCount);
+        } else if (streakChange && streakChange.change === 'reset') {
+            showStreakAnimation('reset', 0);
+        }
     }
-    if (minutesFocused >= 20) playRandomSound('good');
-    else if (minutesFocused > 0) playRandomSound('bad');
+    // Note: Sounds are handled at call sites (natural completion -> good, early end -> bad)
     saveUserData();
+    // Update public projection used by leaderboard
+    updatePublicUserDoc();
 }
 
 // Update streak logic
 function updateStreak() {
     const today = new Date().toISOString().slice(0, 10);
+    const prevCount = currentUserData.streakCount || 0;
     const lastStreakDate = currentUserData.lastStreakDate;
-    
-    // If no last streak date or last streak was yesterday, increment streak
+    let change = 'none';
+
     if (!lastStreakDate) {
         currentUserData.streakCount = 1;
         currentUserData.lastStreakDate = today;
+        change = 'inc';
     } else {
         const lastDate = new Date(lastStreakDate);
         const currentDate = new Date(today);
         const diffTime = Math.abs(currentDate - lastDate);
         const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-        
         if (diffDays === 1) {
-            // Consecutive day
             currentUserData.streakCount = (currentUserData.streakCount || 0) + 1;
             currentUserData.lastStreakDate = today;
+            change = 'inc';
         } else if (diffDays > 1) {
-            // Broken streak, reset to 1
-            currentUserData.streakCount = 1;
+            currentUserData.streakCount = 1; // reset to 1 since a session completed today
             currentUserData.lastStreakDate = today;
+            change = 'reset';
         }
-        // If same day, do nothing (already completed a session today)
+        // If same day, do nothing
     }
-    
-    // Update best streak
     if (currentUserData.streakCount > currentUserData.bestStreak) {
         currentUserData.bestStreak = currentUserData.streakCount;
     }
-    
-    // Update streak display
     DOMElements.streak.count.textContent = currentUserData.streakCount || 0;
+    return { change, newCount: currentUserData.streakCount, prevCount };
 }
 
 // ===================================================================================
@@ -723,8 +906,8 @@ function handlePresenceDetection(presenceDetected) {
         if (!presenceDetected) {
             if (!awayTimerStart) {
                 awayTimerStart = Date.now();
-                showFaceStatusPrompt("Are you there? Timer will pause soon...");
-            } else if (Date.now() - awayTimerStart > 30000) { // 30 seconds
+                showFaceStatusPrompt("No face detected. Pausing in 15s...");
+            } else if (Date.now() - awayTimerStart > 15000) { // 15 seconds
                 pauseTimer(true);
                 showFaceStatusPrompt("Timer paused. Come back to resume.");
             }
@@ -894,7 +1077,11 @@ async function initializeAppState() {
     loadSettingsFromData();
     updateTimerDisplay();
     updateUIState();
+    normalizeFocusAccounting();
+    normalizeTodos();
     loadTodos();
+    ensureFocusedTaskIndicator();
+    updateFocusedTaskIndicator();
     updateCornerWidget();
     DOMElements.profile.nameDisplay.textContent = currentUserData.profileName || "Floww User";
     loadTheme();
@@ -906,6 +1093,11 @@ async function initializeAppState() {
     initTimetable();
     initMacDock();
     initYoutubePlayer();
+
+    // If no theme set, default to Chill background video
+    if (!currentUserData.theme || (!currentUserData.theme.backgroundPath && !currentUserData.theme.youtubeVideoId)) {
+        applyTheme('youtube', 'ZHMxuoUaWxM'); // Chill
+    }
     
     // Update streak display
     DOMElements.streak.count.textContent = currentUserData.streakCount || 0;
@@ -914,6 +1106,7 @@ async function initializeAppState() {
 function loadSettingsFromData() {
     const settings = currentUserData.settings || {};
     workDuration = settings.workDuration || 25 * 60;
+    baseWorkDuration = workDuration;
     shortBreakDuration = settings.shortBreakDuration || 5 * 60;
     longBreakDuration = settings.longBreakDuration || 15 * 60;
     if (!isRunning && !isWorkSession) {
@@ -926,9 +1119,11 @@ function loadSettingsFromData() {
     document.getElementById('short-break-duration').value = shortBreakDuration / 60;
     document.getElementById('long-break-duration').value = longBreakDuration / 60;
     DOMElements.settings.soundEffects.value = settings.soundProfile || 'indian';
-    DOMElements.settings.accountabilityToggle.checked = settings.isAccountabilityOn || false;
+    // Accountability partner is coming-soon: keep switched off and UI disabled
+    DOMElements.settings.accountabilityToggle.checked = false;
+    DOMElements.settings.accountabilityToggle.disabled = true;
 
-    isAccountabilityOn = settings.isAccountabilityOn || false;
+    isAccountabilityOn = false;
     window.isAccountabilityOn = isAccountabilityOn;
 }
 
@@ -943,10 +1138,16 @@ function saveSettingsToData() {
         currentUserData.settings.shortBreakDuration = newShort;
         currentUserData.settings.longBreakDuration = newLong;
         currentUserData.settings.soundProfile = DOMElements.settings.soundEffects.value;
-        currentUserData.settings.isAccountabilityOn = DOMElements.settings.accountabilityToggle.checked;
+        // Accountability partner is coming-soon: always off
+        currentUserData.settings.isAccountabilityOn = false;
 
-        isAccountabilityOn = DOMElements.settings.accountabilityToggle.checked;
+        isAccountabilityOn = false;
         window.isAccountabilityOn = isAccountabilityOn;
+
+        // Ensure camera/detection off
+        stopFaceDetection();
+        stopPoseDetection();
+        stopVideo();
 
         saveUserData();
         loadSettingsFromData();
@@ -965,8 +1166,10 @@ function openStats() {
 }
 function closeStats() { DOMElements.modals.stats.classList.remove('visible'); }
 function updateStatsDisplay() {
-    const totalMinutes = currentUserData.totalFocusMinutes || 0;
-    DOMElements.modals.totalFocusTime.textContent = `${Math.floor(totalMinutes / 60)}h ${totalMinutes % 60}m`;
+    const totalSec = (typeof currentUserData.totalFocusSeconds === 'number' ? currentUserData.totalFocusSeconds : (currentUserData.totalFocusMinutes || 0) * 60);
+    const hours = Math.floor(totalSec / 3600);
+    const minutes = Math.floor((totalSec % 3600) / 60);
+    DOMElements.modals.totalFocusTime.textContent = `${hours}h ${minutes}m`;
     DOMElements.modals.totalSessionsCount.textContent = currentUserData.totalSessions || 0;
     DOMElements.modals.currentStreak.textContent = `${currentUserData.streakCount || 0} days`;
     DOMElements.modals.bestStreak.textContent = `${currentUserData.bestStreak || 0} days`;
@@ -1033,7 +1236,46 @@ function playCompleteSound() {
     }
 }
 
+// Focus/time accounting normalization
+function normalizeFocusAccounting() {
+    if (!currentUserData) return;
+    if (typeof currentUserData.totalFocusSeconds !== 'number') {
+        const m = Number(currentUserData.totalFocusMinutes) || 0;
+        currentUserData.totalFocusSeconds = m * 60;
+    }
+    if (!currentUserData.weeklyFocusSeconds) {
+        currentUserData.weeklyFocusSeconds = {};
+        const wf = currentUserData.weeklyFocus || {};
+        Object.keys(wf).forEach(k => {
+            currentUserData.weeklyFocusSeconds[k] = (Number(wf[k]) || 0) * 60;
+        });
+    }
+}
+
 // --- Enhanced To-Do List ---
+function normalizeTodos() {
+    if (!currentUserData.todos) return;
+    currentUserData.todos = currentUserData.todos.map(t => {
+        const estimateMinutes = Number.isFinite(t.estimateMinutes) ? t.estimateMinutes : 0;
+        let loggedSeconds = Number.isFinite(t.loggedSeconds) ? t.loggedSeconds : 0;
+        if (loggedSeconds === 0 && Number.isFinite(t.loggedMinutes) && t.loggedMinutes > 0) {
+            loggedSeconds = t.loggedMinutes * 60; // migrate old minutes to seconds
+        }
+        // Auto-complete if logged meets/exceeds estimate
+        const estSec = estimateMinutes * 60;
+        const completed = (!!t.completed) || (estSec > 0 && loggedSeconds >= estSec);
+        if (completed && estSec > 0 && loggedSeconds > estSec) loggedSeconds = estSec;
+        return {
+            text: t.text,
+            completed,
+            subtasks: Array.isArray(t.subtasks) ? t.subtasks : [],
+            estimateMinutes,
+            loggedSeconds,
+            createdAt: t.createdAt || Date.now()
+        };
+    });
+}
+
 function loadTodos() {
     const todoList = currentUserData.todos || [];
     const listEl = document.getElementById('todo-list');
@@ -1047,6 +1289,8 @@ function loadTodos() {
 function createTodoElement(todo, index) {
     const item = document.createElement('li');
     item.className = 'todo-item' + (todo.completed ? ' completed' : '');
+    if (index === activeTaskIndex) item.classList.add('focused');
+
     // Main row
     const mainRow = document.createElement('div');
     mainRow.className = 'todo-main-row';
@@ -1055,7 +1299,12 @@ function createTodoElement(todo, index) {
     checkbox.type = 'checkbox';
     checkbox.className = 'todo-checkbox';
     checkbox.checked = !!todo.completed;
-    checkbox.addEventListener('change', () => {
+checkbox.addEventListener('change', () => {
+        if (isRunning && activeTaskIndex === index) {
+            alert('Complete the ongoing session first.');
+            loadTodos();
+            return;
+        }
         toggleTodo(index);
     });
     // Label
@@ -1065,18 +1314,95 @@ function createTodoElement(todo, index) {
     // Actions
     const actions = document.createElement('div');
     actions.className = 'todo-actions';
+
+    // Focus button (toggle task-specific session focus)
+    const focusBtn = document.createElement('button');
+    focusBtn.className = 'task-focus-btn';
+    const isFocused = index === activeTaskIndex;
+    focusBtn.innerHTML = '<i class="fas fa-bullseye"></i>';
+    focusBtn.setAttribute('aria-label', isFocused ? 'Focused' : 'Focus');
+    if (isFocused) focusBtn.classList.add('active');
+    // Disable focusing completed tasks
+    if (todo.completed) {
+        focusBtn.disabled = true;
+        focusBtn.title = 'Completed task';
+    } else {
+        focusBtn.title = isFocused ? 'Unfocus this task' : 'Focus this task for the next session';
+    }
+    focusBtn.addEventListener('click', () => {
+        // Do not allow unfocus/switch during an ongoing session (running or paused)
+        if ((isRunning || sessionStartTime !== null) && activeTaskIndex !== null) {
+            alert('Complete the ongoing session first.');
+            return;
+        }
+        // Block focusing completed tasks
+        if (todo.completed) {
+            alert('This task is completed. Please select another task.');
+            return;
+        }
+        if (activeTaskIndex === index) {
+            activeTaskIndex = null;
+        } else {
+            activeTaskIndex = index;
+        }
+        loadTodos();
+        updateFocusedTaskIndicator();
+    });
+
     // Delete button
     const delBtn = document.createElement('button');
     delBtn.className = 'todo-delete-btn';
-    delBtn.innerHTML = '<i class="fas fa-trash"></i>';
-    delBtn.addEventListener('click', () => {
+    delBtn.innerHTML = '<i class=\"fas fa-trash\"></i>';
+delBtn.addEventListener('click', () => {
+        if (isRunning && activeTaskIndex === index) {
+            alert('Complete the ongoing session first.');
+            return;
+        }
         deleteTodo(index);
     });
+
+    actions.appendChild(focusBtn);
     actions.appendChild(delBtn);
+
     mainRow.appendChild(checkbox);
     mainRow.appendChild(label);
     mainRow.appendChild(actions);
+// Disable actions while running if this is the active task
+    if (isRunning && index === activeTaskIndex) {
+        checkbox.disabled = true;
+        delBtn.disabled = true;
+    }
+
     item.appendChild(mainRow);
+
+    // Task meta and progress
+    const meta = document.createElement('div');
+    meta.className = 'task-meta';
+const estMin = Number.isFinite(todo.estimateMinutes) ? todo.estimateMinutes : 0;
+    const estSec = estMin * 60;
+    const spentSec = Number.isFinite(todo.loggedSeconds) ? todo.loggedSeconds : 0;
+    const percent = estSec > 0 ? Math.min(100, Math.round((spentSec / estSec) * 100)) : 0;
+
+    const estSpan = document.createElement('span');
+    estSpan.className = 'task-estimate';
+    estSpan.innerHTML = `⏱ Est: ${formatDurationPretty(estSec)}`;
+
+    const spentSpan = document.createElement('span');
+    spentSpan.className = 'task-spent';
+    spentSpan.innerHTML = `🔥 Spent: ${formatDurationPretty(spentSec)}${estSec>0 ? ` • ${percent}%` : ''}`;
+
+    meta.appendChild(estSpan);
+    meta.appendChild(spentSpan);
+    item.appendChild(meta);
+
+    const prog = document.createElement('div');
+    prog.className = 'task-progress';
+    const bar = document.createElement('div');
+    bar.className = 'task-progress-bar';
+bar.style.width = estSec > 0 ? `${percent}%` : '0%';
+    prog.appendChild(bar);
+    item.appendChild(prog);
+
     // Subtasks
     if (todo.subtasks && todo.subtasks.length > 0) {
         item.appendChild(renderSubtasks(todo.subtasks, index));
@@ -1118,14 +1444,37 @@ function addTodo() {
     const input = document.getElementById('todo-input');
     const text = input.value.trim();
     if (!text) return;
+    // Prompt once for estimated minutes (optional, hidden input not shown)
+    let estVal = 0;
+    try {
+        const ans = prompt('Estimated minutes for this task (optional):', '');
+        if (ans !== null && ans.trim() !== '') {
+            const parsed = parseInt(ans.trim(), 10);
+            if (Number.isFinite(parsed) && parsed > 0) estVal = parsed;
+        }
+    } catch { /* ignore */ }
     if (!currentUserData.todos) currentUserData.todos = [];
-    currentUserData.todos.push({ text, completed: false, subtasks: [] });
+    currentUserData.todos.push({ 
+        text, 
+        completed: false, 
+        subtasks: [],
+        estimateMinutes: estVal,
+        loggedMinutes: 0,
+        createdAt: Date.now()
+    });
     input.value = '';
     saveUserData();
     loadTodos();
+    updateFocusedTaskIndicator();
 }
 
 function toggleTodo(index) {
+    if (isRunning && activeTaskIndex === index) {
+        alert('Complete the ongoing session first.');
+        // Re-render to reset checkbox state
+        loadTodos();
+        return;
+    }
     const todo = currentUserData.todos[index];
     todo.completed = !todo.completed;
     saveUserData();
@@ -1137,9 +1486,16 @@ function toggleTodo(index) {
 }
 
 function deleteTodo(index) {
+    if (isRunning && activeTaskIndex === index) {
+        alert('Complete the ongoing session first.');
+        return;
+    }
     currentUserData.todos.splice(index, 1);
+    if (activeTaskIndex === index) activeTaskIndex = null;
+    else if (activeTaskIndex !== null && activeTaskIndex > index) activeTaskIndex -= 1;
     saveUserData();
     loadTodos();
+    updateFocusedTaskIndicator();
 }
 
 function clearTodos() {
@@ -1610,27 +1966,37 @@ function loadTimetableData() {
 // ===================================================================================
 // MOTIVATIONAL QUOTE OF THE DAY FUNCTIONALITY
 // ===================================================================================
+function getLocalDateKey(d = new Date()) {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`; // local timezone date key
+}
+
 function fetchQuoteOfTheDay() {
     const quoteTextEl = document.getElementById('daily-quote');
     const quoteAuthorEl = document.getElementById('quote-author');
     if (!quoteTextEl || !quoteAuthorEl) return;
-    // Use localStorage to cache quote for the day
-    const today = new Date().toISOString().slice(0, 10);
+    // Cache by LOCAL date so it updates at local midnight (not UTC)
+    const today = getLocalDateKey();
     const cached = JSON.parse(localStorage.getItem('quoteOfTheDay') || '{}');
-    if (cached.date === today && cached.text && cached.author) {
+    if (cached.date === today && cached.text && (cached.author !== undefined)) {
         quoteTextEl.textContent = cached.text;
         quoteAuthorEl.textContent = cached.author ? `— ${cached.author}` : '';
         return;
     }
-    fetch('https://api.quotable.io/random?tags=motivational|inspirational')
+    // Add a cache-buster tied to local day to avoid any stale intermediary caching
+    fetch(`https://api.quotable.io/random?tags=motivational|inspirational&ts=${today}`)
         .then(res => res.json())
         .then(data => {
-            quoteTextEl.textContent = data.content;
-            quoteAuthorEl.textContent = data.author ? `— ${data.author}` : '';
+            const text = data?.content || 'Stay motivated and keep flowing!';
+            const author = data?.author || '';
+            quoteTextEl.textContent = text;
+            quoteAuthorEl.textContent = author ? `— ${author}` : '';
             localStorage.setItem('quoteOfTheDay', JSON.stringify({
                 date: today,
-                text: data.content,
-                author: data.author
+                text,
+                author
             }));
         })
         .catch(() => {
@@ -1703,33 +2069,41 @@ function navigateToSection(section) {
     
     // Hide all sections first
     document.querySelectorAll('main > section').forEach(s => s.classList.add('hidden'));
-    
-    // Show the selected section
+
+    // Controlled visibility per destination
+    const show = id => { const el = document.getElementById(id); if (el) el.classList.remove('hidden'); };
+    const hide = id => { const el = document.getElementById(id); if (el) el.classList.add('hidden'); };
+
     switch(section) {
         case 'timer':
-            document.getElementById('timer-section').classList.remove('hidden');
-            document.getElementById('features-section').classList.remove('hidden');
+            show('timer-section');
+            show('features-section');
+            show('leaderboard-section');
+            show('quote-section');
             break;
         case 'todo':
-            document.getElementById('timer-section').classList.remove('hidden');
-            document.getElementById('features-section').classList.remove('hidden');
-            // Scroll to todo section
+            show('timer-section');
+            show('features-section');
+            show('leaderboard-section');
+            show('quote-section');
             setTimeout(() => {
                 document.getElementById('todo-container').scrollIntoView({ behavior: 'smooth' });
             }, 100);
             break;
         case 'journal':
-            DOMElements.journal.section.classList.remove('hidden');
+            show('journal-section');
+            hide('leaderboard-section');
             break;
         case 'timetable':
-            DOMElements.timetable.section.classList.remove('hidden');
+            show('timetable-section');
+            hide('leaderboard-section');
             break;
         case 'stats':
             openStats();
+            setTimeout(() => switchTab('stats'), 100);
             break;
         case 'settings':
             openStats();
-            // Switch to settings tab
             setTimeout(() => switchTab('settings'), 100);
             break;
     }
@@ -1822,16 +2196,19 @@ function setupEventListeners() {
         DOMElements.focusMode.timer.textContent = DOMElements.timerDisplay.textContent;
     });
     
-    // White noise
-    document.getElementById('noiseBtn').addEventListener('click', () => {
-        if (DOMElements.sounds.whiteNoise.paused) {
-            DOMElements.sounds.whiteNoise.play().catch(e => console.error("Audio play failed:", e));
-            document.getElementById('noiseBtn').textContent = '🔇 Stop Noise';
-        } else {
-            DOMElements.sounds.whiteNoise.pause();
-            document.getElementById('noiseBtn').textContent = '🎧 Play Noise';
-        }
+    // Ambient noise picker
+    setupNoisePicker();
+    document.getElementById('noiseBtn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleNoiseOverlay();
     });
+    // Close overlay on outside click
+    window.addEventListener('click', (e) => {
+        const ov = document.getElementById('noiseOverlay');
+        if (!ov) return;
+        if (!ov.contains(e.target) && e.target.id !== 'noiseBtn') hideNoiseOverlay();
+    });
+    window.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideNoiseOverlay(); });
     
     // Tabs in stats modal
     document.querySelectorAll('.tab').forEach(tab => {
@@ -1862,10 +2239,12 @@ function setupEventListeners() {
         uploadBtn.onclick = () => DOMElements.journal.imageUpload.click();
     }
     
-    // Close modals when clicking outside
+    // Close modals when clicking outside (do not close auth modal)
     window.addEventListener('click', (e) => {
-        if (e.target.classList.contains('modal')) {
-            e.target.classList.remove('visible');
+        if (e.target.classList && e.target.classList.contains('modal')) {
+            if (e.target.id !== 'authModal') {
+                e.target.classList.remove('visible');
+            }
         }
     });
     
@@ -1878,6 +2257,7 @@ function setupEventListeners() {
                 currentUserData.profileName = newName.trim();
                 DOMElements.profile.nameDisplay.textContent = newName.trim();
                 saveUserData();
+                updatePublicUserDoc();
             }
         };
     }
@@ -1890,6 +2270,105 @@ function setupEventListeners() {
 // ===================================================================================
 // HELPER FUNCTIONS
 // ===================================================================================
+let ambientAudio = null;
+const ambientCache = {};
+let currentAmbientKey = null; // 'sea_waves' | 'fireplace' | 'cafe' | 'nature' | 'thunderstorm' | 'crickets'
+
+function stopAmbientSound() {
+    try { if (ambientAudio) ambientAudio.pause(); } catch {}
+    ambientAudio = null;
+    currentAmbientKey = null;
+    const btn = document.getElementById('noiseBtn');
+    if (btn) btn.textContent = '🎧 Play Noise';
+}
+
+function playAmbientSound(key) {
+    // Map keys to files (sea_waves uses existing whiteNoise element)
+    const map = {
+        sea_waves: { type: 'element', el: DOMElements.sounds.whiteNoise },
+        fireplace: { file: 'fireplace.mp3' },
+        cafe: { file: 'cafe.mp3' },
+        nature: { file: 'nature.mp3' },
+        thunderstorm: { file: 'thunderstorm.mp3' },
+        crickets: { file: 'crickets.mp3' },
+    };
+    const btn = document.getElementById('noiseBtn');
+    const cfg = map[key];
+    if (!cfg) return;
+
+    // Stop current
+    stopAmbientSound();
+
+    if (cfg.type === 'element' && cfg.el) {
+        ambientAudio = cfg.el;
+    } else if (cfg.file) {
+        if (!ambientCache[cfg.file]) {
+            const a = new Audio(`assets/sounds/${cfg.file}`);
+            a.loop = true;
+            ambientCache[cfg.file] = a;
+        }
+        ambientAudio = ambientCache[cfg.file];
+    }
+    currentAmbientKey = key;
+    if (ambientAudio) {
+        ambientAudio.currentTime = 0;
+        ambientAudio.loop = true;
+        ambientAudio.volume = 1.0;
+        ambientAudio.play().catch(e => console.error('Ambient play failed:', e));
+        if (btn) btn.textContent = '🔇 Stop Noise';
+    }
+}
+
+function setupNoisePicker() {
+    if (document.getElementById('noiseOverlay')) return;
+    const ov = document.createElement('div');
+    ov.id = 'noiseOverlay';
+    ov.className = 'noise-overlay hidden';
+    ov.innerHTML = `
+      <div class="noise-card">
+        <div class="noise-title">Pick a sound</div>
+        <div class="noise-grid">
+          <button class="noise-option" data-key="sea_waves">🌊 Sea Waves</button>
+          <button class="noise-option" data-key="fireplace">🔥 Fireplace</button>
+          <button class="noise-option" data-key="cafe">☕ Cafe</button>
+          <button class="noise-option" data-key="nature">🌿 Nature</button>
+          <button class="noise-option" data-key="thunderstorm">⛈️ Thunderstorm</button>
+          <button class="noise-option" data-key="crickets">🦗 Crickets</button>
+        </div>
+        <div class="noise-actions">
+          <button id="noiseStopBtn" class="noise-stop">🔇 Stop</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(ov);
+    ov.querySelectorAll('.noise-option').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            const key = e.currentTarget.getAttribute('data-key');
+            playAmbientSound(key);
+            hideNoiseOverlay();
+        });
+    });
+    const stopBtn = ov.querySelector('#noiseStopBtn');
+    if (stopBtn) stopBtn.addEventListener('click', () => { stopAmbientSound(); hideNoiseOverlay(); });
+}
+
+function toggleNoiseOverlay() {
+    const ov = document.getElementById('noiseOverlay');
+    if (!ov) return;
+    positionNoiseOverlay(ov);
+    ov.classList.toggle('hidden');
+}
+function showNoiseOverlay() { const ov = document.getElementById('noiseOverlay'); if (ov) { positionNoiseOverlay(ov); ov.classList.remove('hidden'); } }
+function hideNoiseOverlay() { const ov = document.getElementById('noiseOverlay'); if (ov) ov.classList.add('hidden'); }
+
+function positionNoiseOverlay(ov) {
+    const anchor = document.getElementById('noiseBtn');
+    if (!anchor) return;
+    const r = anchor.getBoundingClientRect();
+    ov.style.position = 'fixed';
+    ov.style.left = `${Math.max(12, r.left)}px`;
+    ov.style.top = `${Math.max(12, r.top - 140)}px`;
+}
 function handleSignUp(e) {
     e.preventDefault();
     const email = document.getElementById('signup-email').value;
@@ -1960,13 +2439,17 @@ function getYoutubeVideoId(url) {
 }
 
 function applyTheme(type, path) {
+    const container = document.getElementById('video-background-container');
     if (type === 'image') {
+        // Clear any previous YouTube background so the image is visible
+        if (container) container.innerHTML = '';
         document.body.style.backgroundImage = `url(${path})`;
         currentUserData.theme = { backgroundPath: path, youtubeVideoId: null };
     } else if (type === 'youtube') {
         document.body.style.backgroundImage = '';
-        const container = document.getElementById('video-background-container');
-        container.innerHTML = `<iframe src="https://www.youtube.com/embed/${path}?autoplay=1&mute=1&loop=1&playlist=${path}&controls=0&modestbranding=1&rel=0" frameborder="0" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;
+        if (container) {
+            container.innerHTML = `<iframe src="https://www.youtube.com/embed/${path}?autoplay=1&mute=1&loop=1&playlist=${path}&controls=0&modestbranding=1&rel=0" frameborder="0" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;
+        }
         currentUserData.theme = { backgroundPath: null, youtubeVideoId: path };
     }
     saveUserData();
@@ -1974,92 +2457,193 @@ function applyTheme(type, path) {
 
 function loadTheme() {
     if (currentUserData.theme) {
+        const container = document.getElementById('video-background-container');
         if (currentUserData.theme.backgroundPath) {
+            // Ensure any previous YouTube iframe is removed
+            if (container) container.innerHTML = '';
             document.body.style.backgroundImage = `url(${currentUserData.theme.backgroundPath})`;
         } else if (currentUserData.theme.youtubeVideoId) {
-            const container = document.getElementById('video-background-container');
-            container.innerHTML = `<iframe src="https://www.youtube.com/embed/${currentUserData.theme.youtubeVideoId}?autoplay=1&mute=1&loop=1&playlist=${currentUserData.theme.youtubeVideoId}&controls=0&modestbranding=1&rel=0" frameborder="0" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;
+            if (container) {
+                container.innerHTML = `<iframe src="https://www.youtube.com/embed/${currentUserData.theme.youtubeVideoId}?autoplay=1&mute=1&loop=1&playlist=${currentUserData.theme.youtubeVideoId}&controls=0&modestbranding=1&rel=0" frameborder="0" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;
+            }
         }
     }
 }
 
 function toggleAmbientEffect(effect) {
-    const btn = document.getElementById(`${effect}Btn`);
+    const snowBtn = document.getElementById('snowBtn');
+    const rainBtn = document.getElementById('rainBtn');
+    const sakuraBtn = document.getElementById('sakuraBtn');
+
+    // Toggle individual effect on/off (multi-mode)
     if (effect === 'snow') {
         isSnowActive = !isSnowActive;
-        btn.classList.toggle('active', isSnowActive);
-        if (isSnowActive) spawnAmbientParticles(effect);
+        if (snowBtn) snowBtn.classList.toggle('active', isSnowActive);
+        if (!isSnowActive && DOMElements.ambientContainer) {
+            DOMElements.ambientContainer.querySelectorAll('.ambient-effect.snowflake').forEach(el => el.remove());
+        }
     } else if (effect === 'rain') {
         isRainActive = !isRainActive;
-        btn.classList.toggle('active', isRainActive);
-        if (isRainActive) spawnAmbientParticles(effect);
+        if (rainBtn) rainBtn.classList.toggle('active', isRainActive);
+        if (!isRainActive && DOMElements.ambientContainer) {
+            DOMElements.ambientContainer.querySelectorAll('.ambient-effect.raindrop, .splash-effect').forEach(el => el.remove());
+        }
     } else if (effect === 'sakura') {
         isSakuraActive = !isSakuraActive;
-        btn.classList.toggle('active', isSakuraActive);
-        if (isSakuraActive) spawnAmbientParticles(effect);
+        if (sakuraBtn) sakuraBtn.classList.toggle('active', isSakuraActive);
+        if (!isSakuraActive && DOMElements.ambientContainer) {
+            DOMElements.ambientContainer.querySelectorAll('.ambient-effect.sakura').forEach(el => el.remove());
+        }
+    }
+
+    const anyActive = isSnowActive || isRainActive || isSakuraActive;
+    if (anyActive) {
+        // Start loop if not running
+        if (!animationFrameId) spawnAmbientParticles('multi');
+    } else {
+        // Nothing active: stop loop and clear all nodes
+        if (animationFrameId) cancelAnimationFrame(animationFrameId);
+        animationFrameId = null;
+        if (DOMElements.ambientContainer) {
+            DOMElements.ambientContainer.querySelectorAll('.ambient-effect, .splash-effect').forEach(el => el.remove());
+        }
     }
 }
 
 function spawnAmbientParticles(effect) {
-    if (animationFrameId) cancelAnimationFrame(animationFrameId);
+    // Start a unified physics loop that respects all active effects
+    if (animationFrameId) return; // loop already running
+
+    const W = window.innerWidth;
+    const H = window.innerHeight;
     const particles = [];
-    
-    function animate() {
-        const now = Date.now();
-        if (effect === 'snow' && isSnowActive && now - lastSnowSpawn > SNOW_INTERVAL) {
-            createParticle('snowflake');
-            lastSnowSpawn = now;
-        } else if (effect === 'rain' && isRainActive && now - lastRainSpawn > RAIN_INTERVAL) {
-            createParticle('raindrop');
-            lastRainSpawn = now;
-        } else if (effect === 'sakura' && isSakuraActive && now - lastSakuraSpawn > SAKURA_INTERVAL) {
-            createParticle('sakura');
-            lastSakuraSpawn = now;
+    let lastSpawnSnow = 0, lastSpawnRain = 0, lastSpawnSakura = 0;
+
+    function makeParticle(kind) {
+        const el = document.createElement('div');
+        el.className = `ambient-effect ${kind}`;
+        el.style.position = 'absolute';
+        el.style.willChange = 'transform, opacity';
+        el.style.left = '0';
+        el.style.top = '0';
+
+        const p = { el, kind, x: Math.random() * W, y: -20, vx: 0, vy: 0, rot: 0, vr: 0, life: 0, maxLife: 10000 };
+        if (kind === 'snowflake') {
+            const size = 6 + Math.random() * 8;
+            el.style.width = `${size}px`;
+            el.style.height = `${size}px`;
+            el.style.borderRadius = '50%';
+            el.style.background = 'rgba(255,255,255,0.9)';
+            p.vy = 30 + Math.random() * 25; // px/s
+            p.vx = -20 + Math.random() * 40; // gentle drift
+            p.vr = (-0.3 + Math.random() * 0.6);
+            p.maxLife = 20000;
+        } else if (kind === 'raindrop') {
+            const h = 18 + Math.random() * 22;
+            el.style.width = `2px`;
+            el.style.height = `${h}px`;
+            el.style.background = 'linear-gradient(to bottom, rgba(166,192,232,0.8), rgba(166,192,232,0.3))';
+            p.vy = 400 + Math.random() * 300; // fast
+            p.vx = -40 + Math.random() * 80; // wind
+            p.maxLife = 4000;
+        } else if (kind === 'sakura') {
+            const size = 12 + Math.random() * 12;
+            el.style.width = `${size}px`;
+            el.style.height = `${size}px`;
+            el.style.backgroundImage = "url('data:image/svg+xml;utf8,<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 50 50\"><path fill=\"%23FFC0CB\" d=\"M25 38.2c-1-5.1-4.7-9.3-9.5-12.2 4.9-2.9 8.6-7.1 9.5-12.2 1 5.1 4.7 9.3 9.5 12.2-4.9 2.9-8.6 7.1-9.5 12.2z\"/></svg>')";
+            el.style.backgroundSize = 'contain';
+            el.style.backgroundRepeat = 'no-repeat';
+            p.vy = 35 + Math.random() * 25;
+            p.vx = -30 + Math.random() * 60;
+            p.vr = (-1 + Math.random() * 2);
+            p.maxLife = 16000;
         }
-        
-        updateParticles();
-        if (isSnowActive || isRainActive || isSakuraActive) {
-            animationFrameId = requestAnimationFrame(animate);
-        }
+        DOMElements.ambientContainer.appendChild(el);
+        particles.push(p);
+        return p;
     }
-    
-    function createParticle(type) {
-        const particle = document.createElement('div');
-        particle.className = `ambient-effect ${type}`;
-        particle.style.left = `${Math.random() * 100}%`;
-        particle.style.opacity = Math.random() * 0.5 + 0.5;
-        
-        let fallTime, spinFall;
-        if (type === 'snowflake') {
-            particle.style.width = `${Math.random() * 10 + 5}px`;
-            particle.style.height = particle.style.width;
-            fallTime = Math.random() * 10 + 10;
-            spinFall = Math.random() > 0.5;
-        } else if (type === 'raindrop') {
-            particle.style.height = `${Math.random() * 20 + 10}px`;
-            fallTime = Math.random() * 2 + 1;
-        } else if (type === 'sakura') {
-            particle.style.width = `${Math.random() * 15 + 10}px`;
-            particle.style.height = particle.style.width;
-            fallTime = Math.random() * 15 + 10;
-            spinFall = true;
-        }
-        
-        particle.style.animation = `fall ${fallTime}s linear forwards${spinFall ? ', spinFall 20s linear infinite' : ''}`;
-        DOMElements.ambientContainer.appendChild(particle);
-        particles.push({ element: particle, born: Date.now(), lifetime: fallTime * 1000 });
-    }
-    
-    function updateParticles() {
+
+    function update(dt) {
+        const wind = Math.sin(Date.now() * 0.0005) * 20; // px/s wind drift
         for (let i = particles.length - 1; i >= 0; i--) {
-            if (Date.now() - particles[i].born > particles[i].lifetime) {
-                DOMElements.ambientContainer.removeChild(particles[i].element);
+            const p = particles[i];
+            // Remove instantly if effect was turned off
+            if ((p.kind === 'snowflake' && !isSnowActive) ||
+                (p.kind === 'raindrop' && !isRainActive) ||
+                (p.kind === 'sakura' && !isSakuraActive)) {
+                if (p.el && p.el.parentNode) p.el.parentNode.removeChild(p.el);
+                particles.splice(i, 1);
+                continue;
+            }
+            // Physics
+            const g = p.kind === 'raindrop' ? 900 : 50; // gravity px/s^2
+            p.vy += g * dt;
+            p.vx += wind * dt * (p.kind === 'snowflake' ? 0.05 : 0.02);
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            p.rot += p.vr * dt * 60;
+
+            // Render
+            p.el.style.transform = `translate3d(${p.x}px, ${p.y}px, 0) rotate(${p.rot}deg)`;
+
+            // Bounds & splash for rain
+            if (p.y > H + 40 || p.x < -60 || p.x > W + 60) {
+                // Splash for rain
+                if (p.kind === 'raindrop') {
+                    const splash = document.createElement('div');
+                    splash.className = 'splash-effect';
+                    splash.style.position = 'absolute';
+                    splash.style.left = `${p.x}px`;
+                    splash.style.top = `${H-6}px`;
+                    splash.style.width = '10px';
+                    splash.style.height = '10px';
+                    splash.style.border = '2px solid rgba(166,192,232,0.6)';
+                    splash.style.borderRadius = '50%';
+                    splash.style.opacity = '0.8';
+                    splash.style.transform = 'translate(-50%, -50%)';
+                    DOMElements.ambientContainer.appendChild(splash);
+                    setTimeout(() => { if (splash.parentNode) splash.parentNode.removeChild(splash); }, 180);
+                }
+                // Remove particle
+                if (p.el.parentNode) p.el.parentNode.removeChild(p.el);
                 particles.splice(i, 1);
             }
         }
     }
-    
-    animate();
+
+    let last = performance.now();
+    function loop(ts) {
+        const dt = Math.min(0.05, (ts - last) / 1000);
+        last = ts;
+
+        // Spawn per active effect
+        const now = ts;
+        if (isSnowActive && now - lastSpawnSnow > 50) { // more visible snow
+            lastSpawnSnow = now;
+            makeParticle('snowflake');
+        }
+        if (isRainActive && now - lastSpawnRain > 25) { // denser rain
+            lastSpawnRain = now;
+            makeParticle('raindrop');
+        }
+        if (isSakuraActive && now - lastSpawnSakura > 120) {
+            lastSpawnSakura = now;
+            makeParticle('sakura');
+        }
+
+        update(dt);
+
+        if (isSnowActive || isRainActive || isSakuraActive) {
+            animationFrameId = requestAnimationFrame(loop);
+        } else {
+            // Cleanup when nothing active
+            particles.forEach(p => { if (p.el.parentNode) p.el.parentNode.removeChild(p.el); });
+            particles.length = 0;
+            animationFrameId = null;
+        }
+    }
+
+    animationFrameId = requestAnimationFrame(loop);
 }
 
 function switchTab(tabName) {
@@ -2067,6 +2651,106 @@ function switchTab(tabName) {
     document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
     document.querySelector(`.tab[data-tab="${tabName}"]`).classList.add('active');
     document.getElementById(`${tabName}Container`).classList.add('active');
+}
+
+function formatMinutesPretty(totalMinutes) {
+    if (!Number.isFinite(totalMinutes) || totalMinutes <= 0) return '0m';
+    const h = Math.floor(totalMinutes / 60);
+    const m = totalMinutes % 60;
+    if (h > 0 && m > 0) return `${h}h ${m}m`;
+    if (h > 0) return `${h}h`;
+    return `${m}m`;
+}
+
+function formatDurationPretty(totalSeconds) {
+    if (!Number.isFinite(totalSeconds) || totalSeconds <= 0) return '0s';
+    const h = Math.floor(totalSeconds / 3600);
+    const m = Math.floor((totalSeconds % 3600) / 60);
+    const s = totalSeconds % 60;
+    const parts = [];
+    if (h > 0) parts.push(`${h}h`);
+    if (m > 0) parts.push(`${m}m`);
+    if (s > 0 && h === 0) parts.push(`${s}s`); // hide seconds when hours present for brevity
+    return parts.join(' ');
+}
+
+function ensureFocusedTaskIndicator() {
+    if (document.getElementById('focusedTaskIndicator')) return;
+    const indicator = document.createElement('div');
+    indicator.id = 'focusedTaskIndicator';
+    indicator.className = 'focused-task-indicator hidden';
+    const statusEl = document.getElementById('status');
+    if (statusEl && statusEl.parentElement) {
+        statusEl.insertAdjacentElement('afterend', indicator);
+    } else {
+        // Fallback: append to timer section
+        const ts = document.getElementById('timer-section');
+        if (ts) ts.prepend(indicator);
+    }
+}
+
+function updateFocusedTaskIndicator() {
+    const el = document.getElementById('focusedTaskIndicator');
+    if (!el) return;
+    if (activeTaskIndex === null || !currentUserData.todos || !currentUserData.todos[activeTaskIndex]) {
+        el.classList.add('hidden');
+        el.textContent = '';
+        applyTaskTimerOverride();
+        return;
+    }
+    const name = currentUserData.todos[activeTaskIndex].text || 'Selected Task';
+    el.textContent = `Currently focusing on: ${name}`;
+    el.classList.remove('hidden');
+    applyTaskTimerOverride();
+}
+
+function getFocusedTaskRemainingSeconds() {
+    if (activeTaskIndex === null || !currentUserData.todos) return null;
+    const t = currentUserData.todos[activeTaskIndex];
+    if (!t || t.completed) return null;
+    const estMin = Number.isFinite(t.estimateMinutes) ? t.estimateMinutes : 0;
+    const estSec = estMin * 60;
+    const spentSec = Number.isFinite(t.loggedSeconds) ? t.loggedSeconds : 0;
+    const remainingSec = Math.max(0, estSec - spentSec);
+    return remainingSec;
+}
+
+function applyTaskTimerOverride() {
+    const remainingSec = getFocusedTaskRemainingSeconds();
+    if (remainingSec && remainingSec > 0) {
+        // Override work session to remaining time; do not alter break logic until session ends
+        workDuration = remainingSec;
+if (!isRunning && sessionStartTime === null) {
+            // Keep status fixed, only update timer when not in a paused session
+            isWorkSession = true;
+            timeLeft = remainingSec;
+            updateTimerDisplay();
+        }
+    } else {
+        // Restore defaults when no focus or nothing remaining
+        if (baseWorkDuration) workDuration = baseWorkDuration;
+if (!isRunning && isWorkSession && sessionStartTime === null) {
+            timeLeft = workDuration;
+            updateTimerDisplay();
+        }
+    }
+}
+
+function showStreakAnimation(type, count) {
+    // Create overlay lazily
+    let overlay = document.getElementById('streakOverlay');
+    if (!overlay) {
+        overlay = document.createElement('div');
+        overlay.id = 'streakOverlay';
+        overlay.className = 'streak-overlay hidden';
+        document.body.appendChild(overlay);
+    }
+    overlay.className = 'streak-overlay ' + (type === 'increase' ? 'streak-up' : 'streak-reset');
+    overlay.innerHTML = type === 'increase'
+        ? `<div class="streak-anim">🔥 Streak Up! <span>${count}</span> day${count===1?'':'s'}</div>`
+        : `<div class="streak-anim">💧 Streak Reset</div>`;
+    // Auto hide
+    setTimeout(() => { if (overlay) overlay.classList.add('hidden'); }, 1800);
 }
 
 function renderCharts() {
