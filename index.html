@@ -5,44 +5,153 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>YouFloww: The Ultimate Pomodoro Timer for Deep Focus</title>
     <meta name="description" content="Boost your productivity with YouFloww, the advanced Pomodoro timer with unique features to help you achieve a state of flow and eliminate distractions.">
+    <meta name="application-name" content="YouFloww">
+    <meta name="apple-mobile-web-app-title" content="YouFloww">
+    <meta name="keywords" content="YouFloww, Youflow, youflowww, youflw, You Flow, flow timer, productivity timer, pomodoro timer, focus timer, study timer, deep work timer, ADHD study timer, time management app, task timer, pomodoro technique">
     <link rel="icon" type="image/png" href="assets/images/disk.png">
+    <meta name="robots" content="index, follow">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://youfloww.vercel.app/">
+    <meta property="og:site_name" content="YouFloww">
+    <meta property="og:title" content="YouFloww: The Ultimate Pomodoro Timer for Deep Focus">
+    <meta property="og:description" content="Stay in flow with adaptive Pomodoro, task-focused sessions, ambience, and accountability tools. Study and work sessions that actually stick.">
+    <meta property="og:image" content="https://youfloww.vercel.app/assets/images/disk.png">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="YouFloww: The Ultimate Pomodoro Timer for Deep Focus">
+    <meta name="twitter:description" content="Stay in flow with adaptive Pomodoro, task-focused sessions, ambience, and accountability tools.">
+    <meta name="twitter:image" content="https://youfloww.vercel.app/assets/images/disk.png">
+
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;900&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Font Awesome 6 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" integrity="sha512-iecdLmaskl7CVkqkXNQ/ZH/XLlvWZOJyj7Yy7tcenmpD1ypASozpmT/E0iPtmFIB46ZmdtAc9eNBvH0H/ZpiBw==" crossorigin="anonymous" referrerpolicy="no-referrer">
     <link rel="stylesheet" href="style.css">
-        <link rel="manifest" href="manifest.json">
+    <link rel="stylesheet" href="monkey_form.css">
+    <link rel="stylesheet" href="achievements.css">
+    <link rel="stylesheet" href="loading.css">
+    <link rel="manifest" href="manifest.json">
     <!-- Google tag (gtag.js) -->
-    <script async src="https://www.googletagmanager.com/gtag/js?id=G-V3CLSWYVTF"></script>
+    <!-- Google tag (gtag.js) -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-V3CLSWYVTF" integrity="sha384-..." crossorigin="anonymous"></script>
     <script>
       window.dataLayer = window.dataLayer || [];
       function gtag(){dataLayer.push(arguments);}
       gtag('js', new Date());
       gtag('config', 'G-V3CLSWYVTF');
     </script>
-            <!-- Structured Data for Logo -->
+            <!-- Structured Data for Logo / Site -->
             <script type="application/ld+json">
             {
                 "@context": "https://schema.org",
                 "@type": "WebSite",
                 "name": "YouFloww",
-                "url": "https://youfloww.com/",
-                "logo": "https://youfloww.com/assets/images/disk.png"
+                "alternateName": ["Youflow", "youflowww", "youflw", "YouFloww Timer", "Productivity Timer", "Focus Timer", "Pomodoro Timer"],
+                "url": "https://youfloww.vercel.app/",
+                "logo": "https://youfloww.vercel.app/assets/images/disk.png"
+            }
+            </script>
+            <!-- SoftwareApplication markup -->
+            <script type="application/ld+json">
+            {
+              "@context": "https://schema.org",
+              "@type": "SoftwareApplication",
+              "name": "YouFloww",
+              "applicationCategory": "Productivity",
+              "operatingSystem": "Web",
+              "url": "https://youfloww.vercel.app/",
+              "image": "https://youfloww.vercel.app/assets/images/disk.png",
+              "offers": { "@type": "Offer", "price": 0, "priceCurrency": "USD" },
+              "description": "Pomodoro timer with task-focused sessions, ambience, accountability, and streaks."
+            }
+            </script>
+            <!-- FAQ Page markup -->
+            <script type="application/ld+json">
+            {
+              "@context": "https://schema.org",
+              "@type": "FAQPage",
+              "mainEntity": [
+                {
+                  "@type": "Question",
+                  "name": "What is YouFloww?",
+                  "acceptedAnswer": {
+                    "@type": "Answer",
+                    "text": "YouFloww is a browser-based focus companion with Pomodoro, task tracking, ambience, and accountability features to help you enter flow."
+                  }
+                },
+                {
+                  "@type": "Question",
+                  "name": "Can I time sessions for a specific task?",
+                  "acceptedAnswer": {
+                    "@type": "Answer",
+                    "text": "Yes. Select a task to focus and YouFloww will log time to it, show progress, and resume remaining estimate later."
+                  }
+                },
+                {
+                  "@type": "Question",
+                  "name": "Is YouFloww free?",
+                  "acceptedAnswer": {
+                    "@type": "Answer",
+                    "text": "Yes, YouFloww runs entirely in your browser for free."
+                  }
+                }
+              ]
             }
             </script>
 </head>
 <body>
+<!-- Loading Screen -->
+<div id="loadingScreen" class="loading-screen">
+    <div aria-label="Orange and tan hamster running in a metal wheel" role="img" class="wheel-and-hamster">
+        <div class="wheel"></div>
+        <div class="hamster">
+            <div class="hamster__body">
+                <div class="hamster__head">
+                    <div class="hamster__ear"></div>
+                    <div class="hamster__eye"></div>
+                    <div class="hamster__nose"></div>
+                </div>
+                <div class="hamster__limb hamster__limb--fr"></div>
+                <div class="hamster__limb hamster__limb--fl"></div>
+                <div class="hamster__limb hamster__limb--br"></div>
+                <div class="hamster__limb hamster__limb--bl"></div>
+                <div class="hamster__tail"></div>
+            </div>
+        </div>
+        <div class="spoke"></div>
+    </div>
+    <div class="loading-text">Loading YouFloww...</div>
+</div>
+
+<!-- Skip Links for Accessibility -->
+<a href="#timer-section" class="skip-link">Skip to Timer</a>
+<a href="#todo-container" class="skip-link">Skip to Tasks</a>
+<a href="#leaderboard-section" class="skip-link">Skip to Leaderboards</a>
+
+<h1 class="visually-hidden">YouFloww – Pomodoro timer for deep focus, task progress, ambience, and streaks</h1>
+<noscript>
+  <div style="max-width:720px;margin:1rem auto;color:#ddd;background:#1e1e1e;border:1px solid #333;border-radius:8px;padding:0.75rem;font-size:0.95rem;">
+    YouFloww is a browser-based Pomodoro timer with task-focused sessions, ambience, and streaks. Enable JavaScript to use the app.
+  </div>
+</noscript>
 <!-- Glow Pill Button Top Left -->
-<button id="glowPillBtn" class="glow-pill-btn">YouFloww</button>
+<button id="glowPillBtn" class="glow-pill-btn" aria-label="YouFloww Home">YouFloww</button>
 <!-- Disk Player (shown below pill if enabled) -->
 <div id="diskPlayerContainer" class="disk-player-container hidden">
     <div id="diskPlayer" class="disk-player">
         <img src="assets/images/disk.png" alt="Disk" class="disk-image" />
         <input type="file" id="diskMusicUpload" accept="audio/*" class="hidden" />
-        <button id="diskChangeMusicBtn" class="disk-change-btn hidden" title="Change Music">
-            <i class="fas fa-music"></i>
+        <button id="diskChangeMusicBtn" class="disk-change-btn hidden" title="Change Music" aria-label="Change Music">
+            <i class="fas fa-music" aria-hidden="true"></i>
         </button>
     </div>
+</div>
+
+<!-- Learning Buddy Cat Button (below disk player) -->
+<div id="learningBuddyCatContainer" class="learning-buddy-cat-container">
+    <button id="learningTechniquesBtn" class="learning-buddy-cat-btn" title="Open Learning Buddy - Learn by explaining!">
+        🐱
+    </button>
 </div>
 <!-- YouTube Video Background - always at back -->
 <div id="video-background-container"></div>
@@ -55,26 +164,182 @@
     <div class="modal-content auth-container">
         <div id="auth-form-container">
             <!-- Sign Up Form -->
-            <form id="signup-form" class="auth-form">
-                <h2>Create Your YouFloww Account</h2>
-                <input type="email" id="signup-email" placeholder="Email Address" required>
-                <input type="password" id="signup-password" placeholder="Password (min. 6 characters)" required>
-                <select id="signup-location" class="auth-select" required>
-                    <option value="" disabled selected>Where are you from?</option>
-                    <option value="indian">India</option>
-                    <option value="non-indian">Outside India</option>
-                </select>
-                <button type="submit">Sign Up</button>
+            <form id="signup-form">
+                <div class="card">
+                  <input value="" class="blind-check" type="checkbox" id="blind-input-signup" name="blindcheck" hidden />
+
+                  <label for="blind-input-signup" class="blind_input">
+                    <span class="hide">Hide</span>
+                    <span class="show">Show</span>
+                  </label>
+
+                  <div class="form">
+                    <div class="title">Sign Up</div>
+
+                    <label class="label_input" for="signup-email">Email</label>
+                    <input spellcheck="false" class="input" type="email" id="signup-email" placeholder="Email Address" required />
+
+                    <label class="label_input" for="signup-password">Password</label>
+                    <input spellcheck="false" class="input" type="password" id="signup-password" placeholder="Password (min. 6 characters)" required />
+
+                    <label class="label_input" for="signup-location">Location</label>
+                    <select id="signup-location" class="input auth-select" required>
+                        <option value="" disabled selected>Where are you from?</option>
+                        <option value="indian">India</option>
+                        <option value="non-indian">Outside India</option>
+                    </select>
+
+                    <button class="submit" type="submit">Sign Up</button>
+                  </div>
+
+                  <label for="blind-input-signup" class="avatar">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="35" height="35" viewBox="0 0 64 64" id="monkey">
+                      <ellipse cx="53.7" cy="33" rx="8.3" ry="8.2" fill="#89664c"></ellipse>
+                      <ellipse cx="53.7" cy="33" rx="5.4" ry="5.4" fill="#ffc5d3"></ellipse>
+                      <ellipse cx="10.2" cy="33" rx="8.2" ry="8.2" fill="#89664c"></ellipse>
+                      <ellipse cx="10.2" cy="33" rx="5.4" ry="5.4" fill="#ffc5d3"></ellipse>
+                      <g fill="#89664c">
+                        <path d="m43.4 10.8c1.1-.6 1.9-.9 1.9-.9-3.2-1.1-6-1.8-8.5-2.1 1.3-1 2.1-1.3 2.1-1.3-20.4-2.9-30.1 9-30.1 19.5h46.4c-.7-7.4-4.8-12.4-11.8-15.2"></path>
+                        <path d="m55.3 27.6c0-9.7-10.4-17.6-23.3-17.6s-23.3 7.9-23.3 17.6c0 2.3.6 4.4 1.6 6.4-1 2-1.6 4.2-1.6 6.4 0 9.7 10.4 17.6 23.3 17.6s23.3-7.9 23.3-17.6c0-2.3-.6-4.4-1.6-6.4 1-2 1.6-4.2 1.6-6.4"></path>
+                      </g>
+                      <path d="m52 28.2c0-16.9-20-6.1-20-6.1s-20-10.8-20 6.1c0 4.7 2.9 9 7.5 11.7-1.3 1.7-2.1 3.6-2.1 5.7 0 6.1 6.6 11 14.7 11s14.7-4.9 14.7-11c0-2.1-.8-4-2.1-5.7 4.4-2.7 7.3-7 7.3-11.7" fill="#e0ac7e"></path>
+                      <g fill="#3b302a" class="monkey-eye-nose">
+                        <path d="m35.1 38.7c0 1.1-.4 2.1-1 2.1-.6 0-1-.9-1-2.1 0-1.1.4-2.1 1-2.1.6.1 1 1 1 2.1"></path>
+                        <path d="m30.9 38.7c0 1.1-.4 2.1-1 2.1-.6 0-1-.9-1-2.1 0-1.1.4-2.1 1-2.1.5.1 1 1 1 2.1"></path>
+                        <ellipse cx="40.7" cy="31.7" rx="3.5" ry="4.5" class="monkey-eye-r"></ellipse>
+                        <ellipse cx="23.3" cy="31.7" rx="3.5" ry="4.5" class="monkey-eye-l"></ellipse>
+                      </g>
+                    </svg>
+                    <svg xmlns="http://www.w3.org/2000/svg" width="35" height="35" viewBox="0 0 64 64" id="monkey-hands">
+                      <path fill="#89664C" d="M9.4,32.5L2.1,61.9H14c-1.6-7.7,4-21,4-21L9.4,32.5z"></path>
+                      <path fill="#FFD6BB" d="M15.8,24.8c0,0,4.9-4.5,9.5-3.9c2.3,0.3-7.1,7.6-7.1,7.6s9.7-8.2,11.7-5.6c1.8,2.3-8.9,9.8-8.9,9.8
+            s10-8.1,9.6-4.6c-0.3,3.8-7.9,12.8-12.5,13.8C11.5,43.2,6.3,39,9.8,24.4C11.6,17,13.3,25.2,15.8,24.8"></path>
+                      <path fill="#89664C" d="M54.8,32.5l7.3,29.4H50.2c1.6-7.7-4-21-4-21L54.8,32.5z"></path>
+                      <path fill="#FFD6BB" d="M48.4,24.8c0,0-4.9-4.5-9.5-3.9c-2.3,0.3,7.1,7.6,7.1,7.6s-9.7-8.2-11.7-5.6c-1.8,2.3,8.9,9.8,8.9,9.8
+            s-10-8.1-9.7-4.6c0.4,3.8,8,12.8,12.6,13.8c6.6,1.3,11.8-2.9,8.3-17.5C52.6,17,50.9,25.2,48.4,24.8"></path>
+                    </svg>
+                  </label>
+                </div>
                 <p class="auth-switch">Already have an account? <a href="#" id="show-login">Log In</a></p>
             </form>
             <!-- Login Form -->
-            <form id="login-form" class="auth-form hidden">
-                <h2>Welcome Back!</h2>
-                <input type="email" id="login-email" placeholder="Email Address" required>
-                <input type="password" id="login-password" placeholder="Password" required>
-                <button type="submit">Log In</button>
+            <form id="login-form" class="hidden">
+                <div class="card">
+                  <input value="" class="blind-check" type="checkbox" id="blind-input" name="blindcheck" hidden />
+
+                  <label for="blind-input" class="blind_input">
+                    <span class="hide">Hide</span>
+                    <span class="show">Show</span>
+                  </label>
+
+                  <div class="form">
+                    <div class="title">Sign In</div>
+
+                    <label class="label_input" for="login-email">Email</label>
+                    <input
+                      spellcheck="false"
+                      class="input"
+                      type="email"
+                      name="email"
+                      id="login-email"
+                    />
+
+                    <div class="frg_pss">
+                      <label class="label_input" for="login-password">Password</label>
+                      <a href="#" id="forgot-password-link">Forgot password?</a>
+                    </div>
+                    <input
+                      spellcheck="false"
+                      class="input"
+                      type="text"
+                      name="password"
+                      id="login-password"
+                    />
+                    <button class="submit" type="submit">Submit</button>
+                  </div>
+
+                  <label for="blind-input" class="avatar">
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      width="35"
+                      height="35"
+                      viewBox="0 0 64 64"
+                      id="monkey"
+                    >
+                      <ellipse cx="53.7" cy="33" rx="8.3" ry="8.2" fill="#89664c"></ellipse>
+                      <ellipse cx="53.7" cy="33" rx="5.4" ry="5.4" fill="#ffc5d3"></ellipse>
+                      <ellipse cx="10.2" cy="33" rx="8.2" ry="8.2" fill="#89664c"></ellipse>
+                      <ellipse cx="10.2" cy="33" rx="5.4" ry="5.4" fill="#ffc5d3"></ellipse>
+                      <g fill="#89664c">
+                        <path
+                          d="m43.4 10.8c1.1-.6 1.9-.9 1.9-.9-3.2-1.1-6-1.8-8.5-2.1 1.3-1 2.1-1.3 2.1-1.3-20.4-2.9-30.1 9-30.1 19.5h46.4c-.7-7.4-4.8-12.4-11.8-15.2"
+                        ></path>
+                        <path
+                          d="m55.3 27.6c0-9.7-10.4-17.6-23.3-17.6s-23.3 7.9-23.3 17.6c0 2.3.6 4.4 1.6 6.4-1 2-1.6 4.2-1.6 6.4 0 9.7 10.4 17.6 23.3 17.6s23.3-7.9 23.3-17.6c0-2.3-.6-4.4-1.6-6.4 1-2 1.6-4.2 1.6-6.4"
+                        ></path>
+                      </g>
+                      <path
+                        d="m52 28.2c0-16.9-20-6.1-20-6.1s-20-10.8-20 6.1c0 4.7 2.9 9 7.5 11.7-1.3 1.7-2.1 3.6-2.1 5.7 0 6.1 6.6 11 14.7 11s14.7-4.9 14.7-11c0-2.1-.8-4-2.1-5.7 4.4-2.7 7.3-7 7.3-11.7"
+                        fill="#e0ac7e"
+                      ></path>
+                      <g fill="#3b302a" class="monkey-eye-nose">
+                        <path
+                          d="m35.1 38.7c0 1.1-.4 2.1-1 2.1-.6 0-1-.9-1-2.1 0-1.1.4-2.1 1-2.1.6.1 1 1 1 2.1"
+                        ></path>
+                        <path
+                          d="m30.9 38.7c0 1.1-.4 2.1-1 2.1-.6 0-1-.9-1-2.1 0-1.1.4-2.1 1-2.1.5.1 1 1 1 2.1"
+                        ></path>
+                        <ellipse
+                          cx="40.7"
+                          cy="31.7"
+                          rx="3.5"
+                          ry="4.5"
+                          class="monkey-eye-r"
+                        ></ellipse>
+                        <ellipse
+                          cx="23.3"
+                          cy="31.7"
+                          rx="3.5"
+                          ry="4.5"
+                          class="monkey-eye-l"
+                        ></ellipse>
+                      </g>
+                    </svg>
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      width="35"
+                      height="35"
+                      viewBox="0 0 64 64"
+                      id="monkey-hands"
+                    >
+                      <path
+                        fill="#89664C"
+                        d="M9.4,32.5L2.1,61.9H14c-1.6-7.7,4-21,4-21L9.4,32.5z"
+                      ></path>
+                      <path
+                        fill="#FFD6BB"
+                        d="M15.8,24.8c0,0,4.9-4.5,9.5-3.9c2.3,0.3-7.1,7.6-7.1,7.6s9.7-8.2,11.7-5.6c1.8,2.3-8.9,9.8-8.9,9.8
+	            s10-8.1,9.6-4.6c-0.3,3.8-7.9,12.8-12.5,13.8C11.5,43.2,6.3,39,9.8,24.4C11.6,17,13.3,25.2,15.8,24.8"
+                      ></path>
+                      <path
+                        fill="#89664C"
+                        d="M54.8,32.5l7.3,29.4H50.2c1.6-7.7-4-21-4-21L54.8,32.5z"
+                      ></path>
+                      <path
+                        fill="#FFD6BB"
+                        d="M48.4,24.8c0,0-4.9-4.5-9.5-3.9c-2.3,0.3,7.1,7.6,7.1,7.6s-9.7-8.2-11.7-5.6c-1.8,2.3,8.9,9.8,8.9,9.8
+	            s-10-8.1-9.7-4.6c0.4,3.8,8,12.8,12.6,13.8c6.6,1.3,11.8-2.9,8.3-17.5C52.6,17,50.9,25.2,48.4,24.8"
+                      ></path>
+                    </svg>
+                  </label>
+                </div>
                 <p class="auth-switch">Don't have an account? <a href="#" id="show-signup">Sign Up</a></p>
             </form>
+            <div class="oauth-divider"><span>or</span></div>
+            <button id="googleSignInBtn" class="google-btn" type="button">
+                <span class="g-logo">G</span>
+                Continue with Google
+            </button>
             <!-- Guest Mode Button and Warning -->
             <button id="continueWithoutSignupBtn" class="auth-btn-guest" type="button">
                 Continue without signing up
@@ -88,22 +353,23 @@
 </div>
 
 <!-- Main App Content (Initially Hidden) -->
-<div id="app-container" class="hidden">
+<main id="app-container" class="hidden" role="main">
     <header class="top-bar">
         <div class="profile-greeting">
             <span>Welcome, </span>
             <span id="profileNameDisplay">Floww User</span>
             <button id="changeNameBtn" class="btn-icon" aria-label="Change Name">✏️</button>
         </div>
-        <div class="header-controls">
-            <a href="https://docs.google.com/forms/d/e/1FAIpQLScLU0kaf55JTMKH2XaavMzygMUJQZGeZAqgKxrAC8PXrYtuQA/viewform?usp=header" target="_blank" id="feedback-link" class="header-btn">
-                Feedback 📝
-            </a>
+<div class="header-controls">
             <div id="streak-counter">
                 <span id="streak-emoji">🔥</span>
                 <span id="streak-count">0</span>
             </div>
             <button id="statsBtn" class="header-btn">Customize</button>
+            <div id="livePresence" class="live-presence" title="People currently using YouFloww">
+                <span class="dot" aria-hidden="true"></span>
+<span class="label"><span id="liveCount" class="flip-number" aria-live="polite">0</span> Flowwies Focusing</span>
+            </div>
             <button id="logoutBtn" class="header-btn btn-danger">Logout</button>
         </div>
     </header>
@@ -126,28 +392,43 @@
         </section>
         <section id="features-section">
             <div id="todo-container">
-                <div class="todo-animated-bg"></div>
                 <h2 class="todo-title">🎯 To-Do List</h2>
-                <div id="todo-input-container">
-                    <input type="text" id="todo-input" placeholder="Add a new task..." autocomplete="off" />
-                    <button id="add-todo-btn" aria-label="Add Task"><i class="fas fa-plus"></i></button>
+                <div class="tasks-hover" aria-label="Tasks">
+                  <div class="tasks-toggle">TASKS</div>
+                  <div class="tasks-panel" role="region" aria-label="Task List">
+                    <div class="tasks-panel-top">
+                      <label class="tasks-hide-toggle">
+                        <input type="checkbox" id="hideTasksToggle" checked />
+                        Hide tasks
+                      </label>
+                    </div>
+                    <div id="todo-input-container">
+                      <input type="text" id="todo-input" placeholder="Add a new task..." autocomplete="off" />
+                      <select id="regularTaskSelect" aria-label="Choose Regular Task">
+                        <option value="">Choose regular task (optional)</option>
+                      </select>
+                      <button id="add-todo-btn" aria-label="Add Task"><i class="fas fa-plus" aria-hidden="true"></i></button>
+                    </div>
+                    <ul id="todo-list" class="sortable-list"></ul>
+                  </div>
                 </div>
-                <ul id="todo-list" class="sortable-list"></ul>
-                <button class="clear-todos-btn">Clear All Tasks</button>
+                
+                <!-- Hidden elements for existing functionality -->
+                <!-- Hidden elements for existing functionality -->
                 <audio id="completeSound"><source src="assets/sounds/complete.mp3" type="audio/mpeg"></audio>
                 <div id="confetti-canvas"></div>
             </div>
             <div class="controls-container">
                 <h2>✨ Ambience & Display</h2>
                 <div class="control-group">
-                    <button id="focusModeBtn">Enter Focus Mode</button>
-                    <button id="noiseBtn">🎧 Play Noise</button>
-                    <button id="pipYoutubeBtn">🎬 Video Player</button>
+                    <button id="focusModeBtn" aria-label="Enter Focus Mode">Enter Focus Mode</button>
+                    <button id="noiseBtn" aria-label="Play Ambient Noise">🎧 Play Noise</button>
+                    <button id="pipYoutubeBtn" aria-label="Open Video Player">🎬 Video Player</button>
                 </div>
                 <div class="control-group">
-                     <button id="snowBtn" class="ambience-toggle-btn">❄️ Snow</button>
-                     <button id="rainBtn" class="ambience-toggle-btn">🌧️ Rain</button>
-                     <button id="sakuraBtn" class="ambience-toggle-btn">🌸 Sakura</button>
+                     <button id="snowBtn" class="ambience-toggle-btn" aria-label="Toggle Snow Effect">❄️ Snow</button>
+                     <button id="rainBtn" class="ambience-toggle-btn" aria-label="Toggle Rain Effect">🌧️ Rain</button>
+                     <button id="sakuraBtn" class="ambience-toggle-btn" aria-label="Toggle Sakura Effect">🌸 Sakura</button>
                 </div>
             </div>
         </section>
@@ -162,9 +443,47 @@
             <!-- Leaderboard Section -->
             <section id="leaderboard-section">
                 <div class="leaderboard-card">
-                    <h2><i class="fas fa-trophy"></i> Today's Leaderboard</h2>
-                    <div class="leaderboard-subtext">Top 10 by focus hours. Refreshes every 3 minutes.</div>
-                    <ol id="leaderboard-list" class="leaderboard-list"></ol>
+                    <h2><i class="fas fa-trophy"></i> Leaderboards</h2>
+                    
+                    <!-- Leaderboard Tabs -->
+                    <div class="leaderboard-tabs">
+                        <button class="leaderboard-tab active" data-board="focus">
+                            <i class="fas fa-clock"></i> Focus Hours
+                        </button>
+                        <button class="leaderboard-tab" data-board="streak">
+                            <i class="fas fa-fire"></i> Streak Leaders
+                        </button>
+                    </div>
+                    
+                    <!-- Focus Hours Leaderboard -->
+                    <div id="focus-leaderboard" class="leaderboard-content active">
+                        <div class="leaderboard-subtext">Top 10 by today's focus hours. Refreshes every 3 minutes.</div>
+                        <ol id="leaderboard-list" class="leaderboard-list"></ol>
+                    </div>
+                    
+                    <!-- Streak Leaderboard -->
+                    <div id="streak-leaderboard" class="leaderboard-content">
+                        <div class="leaderboard-subtext">Top 10 by current streak. Updates daily.</div>
+                        <ol id="streak-leaderboard-list" class="leaderboard-list"></ol>
+                    </div>
+
+                    <!-- Guest CTA to encourage sign-in for leaderboard eligibility -->
+                    <div id="leaderboard-cta" class="leaderboard-cta hidden">
+                        <button id="leaderboard-cta-btn" class="cta-btn">
+                            <i class="fas fa-star"></i> Want to show up on the leaderboards? Sign in
+                        </button>
+                    </div>
+                </div>
+            </section>
+        
+            <!-- Achievements Section (only for logged in users) -->
+            <section id="achievements-section" class="logged-in-only">
+                <div class="achievements-subtle-card">
+                    <button id="achievementsBtn" class="achievements-subtle-btn">
+                        <span class="achievement-emoji">🏆</span>
+                        <span class="achievement-text">Badges Earned</span>
+                        <span id="newAchievementBadge" class="achievement-badge-indicator hidden">NEW</span>
+                    </button>
                 </div>
             </section>
         
@@ -283,16 +602,144 @@
             </div>
         </section>
     </main>
+</main>
+
+<!-- Learning Buddy Overlay - Center Screen -->
+<div id="learningBuddyOverlay" class="learning-buddy-overlay hidden">
+    <!-- Close button -->
+    <button id="closeLearningBuddy" class="close-buddy-btn" aria-label="Close Learning Buddy">
+        <i class="fas fa-times"></i>
+    </button>
+    
+    <!-- Main Content Container -->
+    <div class="buddy-content-container">
+        <!-- Speech Bubble -->
+        <div class="buddy-speech-bubble" id="buddySpeechBubble">
+            <p id="buddyMessage">Hi! I'm here to listen while you explain your concepts. Teaching is one of the best ways to learn! 🎓</p>
+        </div>
+        
+        <!-- Adorable Learning Cat -->
+        <div class="learning-cat-container" id="learningCat">
+            <svg width="320" height="300" viewBox="0 0 320 300" xmlns="http://www.w3.org/2000/svg">
+                <!-- Background Circle -->
+                <circle cx="160" cy="150" r="140" fill="url(#bgGradient)" opacity="0.1"/>
+                
+                <!-- Cat Body -->
+                <ellipse cx="160" cy="200" rx="60" ry="45" fill="#fbbf24" stroke="#f59e0b" stroke-width="2"/>
+                
+                <!-- Cat Head -->
+                <circle cx="160" cy="130" r="50" fill="#fbbf24" stroke="#f59e0b" stroke-width="2"/>
+                
+                <!-- Cat Ears -->
+                <path d="M 120 100 L 140 80 L 145 110 Z" fill="#fbbf24" stroke="#f59e0b" stroke-width="2"/>
+                <path d="M 175 110 L 180 80 L 200 100 Z" fill="#fbbf24" stroke="#f59e0b" stroke-width="2"/>
+                
+                <!-- Inner Ears -->
+                <path d="M 128 95 L 138 85 L 140 105 Z" fill="#f97316" opacity="0.8"/>
+                <path d="M 180 105 L 182 85 L 192 95 Z" fill="#f97316" opacity="0.8"/>
+                
+                <!-- Cat Stripes on head -->
+                <path d="M 135 110 Q 160 105 185 110" stroke="#f97316" stroke-width="3" stroke-linecap="round" fill="none" opacity="0.6"/>
+                <path d="M 140 120 Q 160 115 180 120" stroke="#f97316" stroke-width="2" stroke-linecap="round" fill="none" opacity="0.6"/>
+                
+                <!-- Cat Eyes -->
+                <g class="cat-eyes">
+                    <ellipse class="cat-eye left-eye" cx="145" cy="125" rx="12" ry="15" fill="#10b981" stroke="#047857" stroke-width="2"/>
+                    <ellipse class="cat-eye right-eye" cx="175" cy="125" rx="12" ry="15" fill="#10b981" stroke="#047857" stroke-width="2"/>
+                    
+                    <!-- Cat Pupils (slit-shaped) -->
+                    <ellipse class="cat-pupil left-pupil" cx="145" cy="125" rx="2" ry="10" fill="#000000"/>
+                    <ellipse class="cat-pupil right-pupil" cx="175" cy="125" rx="2" ry="10" fill="#000000"/>
+                    
+                    <!-- Eye Highlights -->
+                    <circle class="eye-highlight left-highlight" cx="147" cy="120" r="2" fill="white" opacity="0.9"/>
+                    <circle class="eye-highlight right-highlight" cx="177" cy="120" r="2" fill="white" opacity="0.9"/>
+                </g>
+                
+                <!-- Cat Nose -->
+                <path d="M 160 135 L 155 145 L 165 145 Z" fill="#ec4899" stroke="#be185d" stroke-width="1"/>
+                
+                <!-- Cat Mouth -->
+                <g class="cat-mouth">
+                    <path class="mouth-left" d="M 155 150 Q 160 158 160 155" stroke="#374151" stroke-width="3" stroke-linecap="round" fill="none"/>
+                    <path class="mouth-right" d="M 165 150 Q 160 158 160 155" stroke="#374151" stroke-width="3" stroke-linecap="round" fill="none"/>
+                </g>
+                
+                <!-- Cat Whiskers -->
+                <g class="cat-whiskers">
+                    <!-- Left whiskers -->
+                    <path d="M 120 140 L 140 142" stroke="#374151" stroke-width="2" stroke-linecap="round"/>
+                    <path d="M 125 150 L 142 150" stroke="#374151" stroke-width="2" stroke-linecap="round"/>
+                    <path d="M 120 160 L 140 158" stroke="#374151" stroke-width="2" stroke-linecap="round"/>
+                    
+                    <!-- Right whiskers -->
+                    <path d="M 180 142 L 200 140" stroke="#374151" stroke-width="2" stroke-linecap="round"/>
+                    <path d="M 178 150 L 195 150" stroke="#374151" stroke-width="2" stroke-linecap="round"/>
+                    <path d="M 180 158 L 200 160" stroke="#374151" stroke-width="2" stroke-linecap="round"/>
+                </g>
+                
+                <!-- Cat Paws -->
+                <ellipse cx="130" cy="240" rx="12" ry="8" fill="#f97316"/>
+                <ellipse cx="190" cy="240" rx="12" ry="8" fill="#f97316"/>
+                
+                <!-- Cat Tail (curved) -->
+                <path d="M 220 200 Q 250 180 240 150 Q 230 120 260 110" stroke="#fbbf24" stroke-width="12" stroke-linecap="round" fill="none"/>
+                <path d="M 220 200 Q 250 180 240 150 Q 230 120 260 110" stroke="#f59e0b" stroke-width="2" stroke-linecap="round" fill="none"/>
+                
+                <!-- Body Stripes -->
+                <ellipse cx="160" cy="185" rx="45" ry="3" fill="#f97316" opacity="0.6"/>
+                <ellipse cx="160" cy="200" rx="40" ry="3" fill="#f97316" opacity="0.6"/>
+                <ellipse cx="160" cy="215" rx="35" ry="3" fill="#f97316" opacity="0.6"/>
+                
+                <!-- Gradients -->
+                <defs>
+                    <linearGradient id="bgGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stop-color="#7c3aed"/>
+                        <stop offset="100%" stop-color="#a855f7"/>
+                    </linearGradient>
+                </defs>
+            </svg>
+        </div>
+        
+        <!-- Control Buttons -->
+        <div class="buddy-controls">
+            <button id="buddyListenBtn" class="buddy-control-btn listening">
+                <i class="fas fa-ear-listen"></i>
+                <span>I'm Listening!</span>
+            </button>
+            <button id="buddyTipsBtn" class="buddy-control-btn">
+                <i class="fas fa-lightbulb"></i>
+                <span>Learning Tips</span>
+            </button>
+            <button id="buddyEncourageBtn" class="buddy-control-btn">
+                <i class="fas fa-heart"></i>
+                <span>Encourage Me</span>
+            </button>
+        </div>
+        
+        <!-- Quick Tips Panel -->
+        <div class="buddy-tips-panel hidden" id="buddyTipsPanel">
+            <h3>🎯 Learning Techniques</h3>
+            <div class="tip-list">
+                <div class="tip-item">💬 <strong>Explain Out Loud:</strong> Teach it like I'm 5 years old</div>
+                <div class="tip-item">🔍 <strong>Ask "Why":</strong> Question every step and concept</div>
+                <div class="tip-item">🎨 <strong>Use Analogies:</strong> Connect to things you already know</div>
+                <div class="tip-item">📝 <strong>Break It Down:</strong> Split complex topics into small parts</div>
+                <div class="tip-item">🔁 <strong>Repeat & Review:</strong> Say it again in different ways</div>
+            </div>
+        </div>
+    </div>
 </div>
+
 <div id="statsModal" class="modal">
     <div class="modal-content stats-modal">
         <span class="close-btn">&times;</span>
-        <h2>Your Progress 📈</h2>
-        <a href="https://www.buymeacoffee.com/YouFloww" target="_blank" class="coffee-link">
-            <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee">
-        </a>
-        <div class="tabs">
+<h2>Your Progress 📈</h2>
+<button id="shareStatsBtn" class="btn-share-mini share-left"><i class="fas fa-share-nodes" style="margin-right:6px;"></i><span>Share My Stats</span></button>
+<a href="#" id="openSupportQRBtn" class="support-cta support-btn"><i class="fas fa-qrcode"></i> Support us ❤️</a>
+            <div class="tabs">
             <div class="tab active" data-tab="stats">📈 Stats</div>
+            <div class="tab" data-tab="weekly">🗓️ Weekly</div>
             <div class="tab" data-tab="store">🛒 Themes</div>
             <div class="tab" data-tab="settings">⚙️ Settings</div>
             <div class="tab" data-tab="profile">👤 Profile</div>
@@ -355,6 +802,33 @@
                     <p class="stat-value" id="todaySessions">0</p>
                     <p class="stat-subtext">Daily progress</p>
                 </div>
+
+                <div class="stat-card weekly-hours-card">
+                    <div class="stat-icon">
+                        <i class="fas fa-hourglass-half"></i>
+                    </div>
+                    <h3>Weekly Focus</h3>
+                    <p class="stat-value" id="weeklyFocusHours">0h</p>
+                    <p class="stat-subtext">Total hours in last 7 days</p>
+                </div>
+
+                <div class="stat-card weekly-sessions-card">
+                    <div class="stat-icon">
+                        <i class="fas fa-calendar-week"></i>
+                    </div>
+                    <h3>Weekly Sessions</h3>
+                    <p class="stat-value" id="weeklySessionsCount">0</p>
+                    <p class="stat-subtext">Completed sessions (7d)</p>
+                </div>
+
+                <div class="stat-card avg-session-card">
+                    <div class="stat-icon">
+                        <i class="fas fa-stopwatch"></i>
+                    </div>
+                    <h3>Avg Session Length</h3>
+                    <p class="stat-value" id="avgSessionLength">0m</p>
+                    <p class="stat-subtext">Across all sessions</p>
+                </div>
             </div>
             
             <div class="charts-container">
@@ -405,7 +879,11 @@
             </div>
         </div>
         <div id="settingsContainer" class="tab-content">
-            <h3>⏱️ Timer Durations (minutes)</h3>
+            <div class="settings-group">
+                <h3>⏱️ Timer Durations (minutes)</h3>
+                <div class="settings-group">
+                <a href="https://docs.google.com/forms/d/e/1FAIpQLScLU0kaf55JTMKH2XaavMzygMUJQZGeZAqgKxrAC8PXrYtuQA/viewform?usp=header" target="_blank" class="header-btn">Feedback 📝</a>
+            </div>
             <div class="settings-grid">
                 <label for="work-duration">Work:</label>
                 <input type="number" id="work-duration" min="1">
@@ -424,8 +902,16 @@
                     <option value="off">Turn Off</option>
                 </select>
             </div>
-            <h3>🤖 Accountability AI</h3>
             <div class="settings-group">
+                <h3>📚 Regular Tasks</h3>
+                <div class="input-group regular-task-inputs">
+                    <input type="text" id="regularTaskInput" placeholder="Add a subject/task (e.g., Calculus, Testing)">
+                    <button id="addRegularTaskBtn" class="icon-btn primary"><i class="fas fa-plus"></i></button>
+                </div>
+                <p class="settings-description">Pick from this list when creating a to-do to keep weekly analytics accurate.</p>
+                <ul id="regularTasksList" class="regular-tasks-list"></ul>
+            </div>
+            <h3>🤖 Accountability AI</h3>
                 <div class="toggle-switch-container">
                     <label for="accountability-toggle">Accountability Partner (Camera)</label>
                     <label class="switch">
@@ -459,8 +945,67 @@
         <div id="timetableContainer" class="tab-content">
             <div class="timetable-tab-content">
                 <h3>Your Weekly Schedule</h3>
-                <p>View and manage your timetable from the main timetable section.</p>
+                <div id="customize-timetable-list" class="customize-timetable-list"></div>
+                <p class="timetable-note">Tip: Manage slots in the main Timetable from the dock. You can also delete slots here.</p>
             </div>
+        </div>
+        
+        <div id="weeklyContainer" class="tab-content">
+            <div class="weekly-report">
+                <h3>Weekly Report</h3>
+                <div class="stats-grid" id="weeklyKpiGrid">
+                    <div class="stat-card">
+                        <div class="stat-icon"><i class="fas fa-hourglass-half"></i></div>
+                        <h3>Focus (7d)</h3>
+                        <p class="stat-value" id="wrFocusTime">0m</p>
+                        <p class="stat-subtext">Last 7 days</p>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon"><i class="fas fa-check-circle"></i></div>
+                        <h3>Sessions (7d)</h3>
+                        <p class="stat-value" id="wrSessions">0</p>
+                        <p class="stat-subtext">Completed + early</p>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon"><i class="fas fa-stopwatch"></i></div>
+                        <h3>Avg Session</h3>
+                        <p class="stat-value" id="wrAvgSession">0m</p>
+                        <p class="stat-subtext">Focus per session</p>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon"><i class="fas fa-percentage"></i></div>
+                        <h3>Completion Rate</h3>
+                        <p class="stat-value" id="wrCompletionRate">0%</p>
+                        <p class="stat-subtext">Finished sessions</p>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon"><i class="fas fa-fire"></i></div>
+                        <h3>Discipline</h3>
+                        <p class="stat-value" id="wrDiscipline">—</p>
+                        <p class="stat-subtext" id="wrDisciplineLabel">—</p>
+                    </div>
+                </div>
+                <div class="weekly-sections" style="margin-top:16px; display:grid; gap:16px; grid-template-columns: 1fr;">
+                    <div class="weekly-section">
+                        <h3><i class="fas fa-tasks"></i> Task wise analysis</h3>
+                        <ol id="weeklyTaskAnalysisList" class="leaderboard-list weekly-task-list"></ol>
+                    </div>
+                    <div class="weekly-section">
+                        <h3><i class="fas fa-user-secret"></i> Anonymous Sessions</h3>
+                        <p id="weeklyAnonymousSummary">—</p>
+                        <p class="leaderboard-subtext">These are sessions without any Regular Task selection or with a random task name.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Weekly Task Drilldown Modal -->
+        <div id="weeklyTaskDrilldownModal" class="modal">
+          <div class="modal-content weekly-drilldown-modal">
+            <span class="close-btn" id="closeWeeklyDrilldownBtn">&times;</span>
+            <h3 id="weeklyDrilldownTitle" style="margin-top:0">Task details</h3>
+            <ol id="weeklyDrilldownDailyList" class="leaderboard-list"></ol>
+          </div>
         </div>
     </div>
 </div>
@@ -486,8 +1031,49 @@
         <div class="completion-icon">🎉</div>
         <h2 id="completion-title">Session Complete!</h2>
         <p id="completion-message">Great work! Keep the momentum going.</p>
-        <button id="closeCompletionModalBtn">Awesome!</button>
+        <button id="closeCompletionModalBtn" aria-label="Close completion modal">Awesome!</button>
     </div>
+</div>
+<!-- Buy Me a Coffee Modal -->
+<div id="bmcModal" class="modal">
+  <div class="modal-content bmc-modal">
+    <span class="close-btn" id="closeBmcModalBtn">&times;</span>
+    <iframe src="https://www.buymeacoffee.com/widget/page/YouFloww" title="Support YouFloww" style="width:100%;height:72vh;border:0;border-radius:12px; background:#fff;"></iframe>
+  </div>
+</div>
+
+<!-- Share configuration modal -->
+<div id="shareConfigModal" class="modal">
+  <div class="modal-content share-modal">
+    <span class="close-btn" id="closeShareConfigBtn">&times;</span>
+    <h3 style="margin:0 0 8px 0;">Share Your Stats</h3>
+    <p class="share-hint">Choose up to 4 stats to include</p>
+    <div class="share-grid">
+      <label><input type="checkbox" value="totalHours" checked> Total Focus</label>
+      <label><input type="checkbox" value="totalSessions"> Total Sessions</label>
+      <label><input type="checkbox" value="currentStreak" checked> Current Streak</label>
+      <label><input type="checkbox" value="bestStreak" checked> Best Streak</label>
+      <label><input type="checkbox" value="longestSession"> Longest Session</label>
+      <label><input type="checkbox" value="todaySessions"> Today’s Sessions</label>
+      <label><input type="checkbox" value="weeklyFocusHours" checked> Weekly Focus</label>
+      <label><input type="checkbox" value="weeklySessionsCount"> Weekly Sessions</label>
+      <label><input type="checkbox" value="avgSessionLength"> Avg Session Length</label>
+    </div>
+    <label class="share-checkbox"><input type="checkbox" id="includeWeeklyGraph"> Include weekly mini graph</label>
+    <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:10px;">
+<button id="createStatsCardBtn" class="share-primary-btn">Create Card</button>
+    </div>
+  </div>
+</div>
+<!-- Support QR Modal -->
+<div id="supportQRModal" class="modal">
+  <div class="modal-content support-modal">
+    <span class="close-btn" id="closeSupportQRBtn">&times;</span>
+    <h3 style="margin-top:0;">Support YouFloww ❤️</h3>
+    <p class="support-copy">Your support helps me keep YouFloww running — covering database storage, servers, and ongoing improvements. If YouFloww helps you focus, a small contribution makes a big difference.</p>
+<img src="assets/images/qr.png" alt="Support via QR" class="support-qr"/>
+    <p class="support-thanks">Thank you for being a part of the flow. You keep this project alive. ✨</p>
+  </div>
 </div>
 <!-- New Session Review Modal with animated assistant -->
 <div id="reviewModal" class="modal">
@@ -522,26 +1108,30 @@
                 <p id="reviewTotalDuration">0m 0s</p>
             </div>
         </div>
-        <button id="closeReviewModalBtn">Keep Flowing!</button>
+        <button id="closeReviewModalBtn" aria-label="Close session review modal">Keep Flowing!</button>
     </div>
 </div>
 <div id="pip-player-container" class="hidden">
     <div id="pip-player-header">
         <span class="pip-title">YouTube Player</span>
-        <button id="pip-close-btn">&times;</button>
+        <button id="pip-close-btn" aria-label="Close video player">&times;</button>
     </div>
     <div id="pip-player-content">
         <div id="player"></div>
+        <div id="mute-indicator" class="mute-indicator hidden">
+            <i class="fas fa-volume-mute"></i>
+            <span>Click to unmute</span>
+        </div>
     </div>
     <div class="pip-input-container">
         <input type="text" id="pip-youtube-input" placeholder="Paste new YouTube URL here...">
-        <button id="pip-set-btn">Set</button>
+        <button id="pip-set-btn" aria-label="Set YouTube URL">Set</button>
     </div>
     <div id="pip-resize-handle"></div>
 </div>
 
 <!-- macOS Dock Navigation -->
-<nav id="mac-dock">
+<nav id="mac-dock" role="navigation" aria-label="Main navigation">
     <div class="dock-container">
     <div class="dock-item" data-section="timer">
             <div class="dock-icon">
@@ -616,16 +1206,6 @@
 <audio class="bad-meme-non-indian" src="assets/sounds/bad-nonindian-3.mp3"></audio>
 <audio class="bad-meme-non-indian" src="assets/sounds/bad-nonindian-4.mp3"></audio>
 
-<!-- Custom Gravity Loader Overlay (no Framer) -->
-<div id="gravity-loader-overlay">
-  <canvas id="gravity-particles-canvas"></canvas>
-  <canvas id="star-trail-canvas"></canvas>
-  <div id="gravity-loader-content">
-    <img src="assets/images/disk.png" alt="Disk" id="loader-disk-img" style="width:90px;height:90px;margin-bottom:1.2em;filter:drop-shadow(0 0 16px #f7a04788);user-select:none;pointer-events:none;" draggable="false" />
-    <h1 id="glowy-title">YouFloww</h1>
-    <div id="loader-counter">0%</div>
-  </div>
-</div>
 <script>
 // --- Gravity Particles (lighter version) ---
 (function() {
@@ -821,14 +1401,95 @@ window.addEventListener('DOMContentLoaded', function() {
 <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-auth.js" type="module"></script>
 <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-firestore.js" type="module"></script>
 <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-analytics.js" type="module"></script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js" defer></script>
-<script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"></script>
-<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/pose-detection"></script>
-<script src="https://www.youtube.com/iframe_api"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js" defer crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/pose-detection" crossorigin="anonymous"></script>
+<script src="https://www.youtube.com/iframe_api" crossorigin="anonymous"></script>
+<script src="achievements.js"></script>
+<script src="learning-buddy.js"></script>
 <script src="script.js" type="module"></script>
-<a href="https://www.buymeacoffee.com/YouFloww" target="_blank" style="position: fixed; bottom: 20px; left: 20px; z-index: 1000;">
+
+<!-- Achievement System Integration -->
+<script>
+function setupAchievementsButton() {
+  const achievementsBtn = document.getElementById('achievementsBtn');
+  console.log('Setting up achievements button:', achievementsBtn);
+  
+  if (achievementsBtn) {
+    // Remove any existing listeners
+    achievementsBtn.replaceWith(achievementsBtn.cloneNode(true));
+    const newBtn = document.getElementById('achievementsBtn');
+    
+    newBtn.addEventListener('click', function(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      console.log('Achievement button clicked!');
+      
+      if (typeof achievementSystem !== 'undefined' && achievementSystem) {
+        console.log('Opening achievements panel...');
+        achievementSystem.showAchievementsPanel();
+      } else {
+        console.error('Achievement system not available:', typeof achievementSystem);
+        alert('Achievement system is loading, please try again in a moment.');
+      }
+    });
+    
+    console.log('Achievement button event listener attached successfully');
+  } else {
+    console.error('Achievement button not found!');
+  }
+}
+
+// Try multiple times to ensure it works
+document.addEventListener('DOMContentLoaded', () => {
+  console.log('DOM loaded, setting up achievements...');
+  setupAchievementsButton();
+  
+  // Also try after a delay in case the button is dynamically created
+  setTimeout(setupAchievementsButton, 1000);
+  setTimeout(setupAchievementsButton, 3000);
+});
+
+// Also try when window loads
+window.addEventListener('load', () => {
+  setTimeout(setupAchievementsButton, 500);
+});
+</script>
+
+<!-- Support Button -->
+<a href="#" id="openBmcSticky" style="position: fixed; bottom: 20px; left: 20px; z-index: 1000;" aria-label="Support YouFloww">
     <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" style="height: 30px !important;width: 108px !important;" >
 </a>
+
+<!-- Footer -->
+<footer style="display: none;" id="app-footer" class="hidden">
+    <p>&copy; 2024 YouFloww. Built with ❤️ for productivity.</p>
+</footer>
+
+<script>
+(function(){
+  const KEY='youfloww_hide_tasks';
+  function apply(h){
+    const w=document.querySelector('.tasks-hover');
+    if(!w) return;
+    w.classList.toggle('always-open', !h);
+  }
+  function init(){
+    const t=document.getElementById('hideTasksToggle');
+    if(!t) return;
+    let h=true;
+    try{const s=localStorage.getItem(KEY); if(s!==null) h=(s==='true');}catch{}
+    t.checked=h;
+    apply(h);
+    t.addEventListener('change',()=>{
+      const v=t.checked;
+      apply(v);
+      try{localStorage.setItem(KEY, String(v));}catch{}
+    });
+  }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
+</script>
 </body>
 </html>

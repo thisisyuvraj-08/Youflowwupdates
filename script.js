@@ -1,3 +1,23 @@
+// ============ Loading Screen Logic ============
+function hideLoadingScreen() {
+    const loadingScreen = document.getElementById('loadingScreen');
+    if (loadingScreen) {
+        loadingScreen.classList.add('fade-out');
+        // Remove loading screen from DOM after animation completes
+        setTimeout(() => {
+            loadingScreen.remove();
+        }, 500); // Match the CSS transition duration
+    }
+}
+
+// Show loading screen for 4 seconds when page loads
+document.addEventListener('DOMContentLoaded', function() {
+    // Hide the loading screen after 4 seconds
+    setTimeout(() => {
+        hideLoadingScreen();
+    }, 4000); // 4 seconds
+});
+
 // ============ Disk Player Feature ============
 let diskPlayerEnabled = true;
 let diskPlayerAudio = null;
@@ -129,58 +149,1004 @@ document.addEventListener('DOMContentLoaded', function() {
     const observer = new MutationObserver(updateDiskPlayerFocusMode);
     observer.observe(document.body, { attributes: true, attributeFilter: ['class'] });
 });
-// ============ Glow Pill Button Logic ============
+// ============ Glow Pill Button Logic & Teaser ============
 document.addEventListener('DOMContentLoaded', function() {
     const glowBtn = document.getElementById('glowPillBtn');
     if (glowBtn) {
-        glowBtn.addEventListener('click', function() {
+        glowBtn.addEventListener('click', function(e) {
+            e.stopPropagation();
             glowBtn.classList.toggle('glow');
+            // Launch teaser slightly after the glow toggle so the effect is visible
+            setTimeout(() => showTeaserOverlay(), 120);
         });
     }
 });
-// FIREBASE SDKs - Imported from index.html
-import { initializeApp } from "https://www.gstatic.com/firebasejs/9.6.1/firebase-app.js";
-import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/9.6.1/firebase-auth.js";
-import { getFirestore, doc, getDoc, setDoc, collection, query, where, orderBy, limit, getDocs } from "https://www.gstatic.com/firebasejs/9.6.1/firebase-firestore.js";
-import { getAnalytics } from "https://www.gstatic.com/firebasejs/9.6.1/firebase-analytics.js";
 
-// ============ Minimalist Animated Intro Logic ============
-function playMinimalistIntro() {
-    const overlay = document.getElementById('introOverlay');
-    const sparkle = overlay.querySelector('.sparkle');
-    for (let i = 0; i < 12; i++) {
-        const dot = document.createElement('div');
-        dot.className = 'sparkle-dot';
-        dot.style.left = `${60 + Math.random()*90}px`;
-        dot.style.top = `${80 + Math.random()*60}px`;
-        dot.style.animationDelay = `${Math.random()*2.2}s`;
-        dot.style.background = `linear-gradient(135deg,#f7a047 0%,#6c63ff 100%)`;
-        sparkle.appendChild(dot);
-    }
-    setTimeout(() => {
-        overlay.classList.add('fade-out');
-        setTimeout(() => { overlay.style.display = 'none'; }, 1200);
-    }, 3400);
-}
-window.addEventListener('DOMContentLoaded', playMinimalistIntro);
-
-// ============ NEW: Guest Mode State ============
-let isGuestMode = false;
-
-// ============ NEW: Guest Mode Handler ============
-document.addEventListener('DOMContentLoaded', () => {
-    const guestBtn = document.getElementById("continueWithoutSignupBtn");
-    const guestWarning = document.getElementById("guestWarning");
-    if (guestBtn) {
-        guestBtn.addEventListener('click', () => {
-            isGuestMode = true;
-            DOMElements.appContainer.classList.remove('hidden');
-            DOMElements.authModal.classList.remove('visible');
-            guestWarning.classList.remove('hidden');
-            currentUserData = loadGuestData() || getDefaultUserData();
-            initializeAppState();
+function showTeaserOverlay(opts = {}) {
+    let overlay = document.getElementById('teaserOverlay');
+    if (!overlay) {
+        overlay = document.createElement('div');
+        overlay.id = 'teaserOverlay';
+        overlay.className = '';
+        overlay.innerHTML = `
+          <div class="teaser-wrap">
+            <button class="teaser-close" aria-label="Close">✕</button>
+            <video id="teaserVideo" playsinline preload="auto"></video>
+          </div>
+        `;
+        document.body.appendChild(overlay);
+        const closeBtn = overlay.querySelector('.teaser-close');
+        closeBtn.addEventListener('click', (e) => { e.stopPropagation(); hideTeaserOverlay(); });
+        // Outside click/Esc: gated by flags set per mode
+        overlay.addEventListener('click', (e) => {
+            if (e.target.id === 'teaserOverlay' && overlay.dataset.allowOutside === 'true') {
+                hideTeaserOverlay();
+            }
+        });
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && overlay.dataset.allowEscape === 'true') hideTeaserOverlay();
         });
     }
+
+    // Resolve options
+    const mode = opts.mode || 'teaser';
+    const fullscreen = !!opts.fullscreen;
+    // Default sound behavior: teaser keeps previous behavior, intro should be with sound
+    const shouldMute = (opts && Object.prototype.hasOwnProperty.call(opts, 'muted')) ? !!opts.muted : (mode === 'intro' ? false : false);
+    const showClose = (opts && Object.prototype.hasOwnProperty.call(opts, 'showClose')) ? !!opts.showClose : (mode !== 'intro');
+    const showSkip = !!opts.showSkip;
+    const showSound = !!opts.showSound;
+    // Interaction gating
+    overlay.dataset.allowOutside = (mode === 'teaser') ? 'true' : 'false';
+    overlay.dataset.allowEscape = (mode === 'teaser') ? 'true' : 'false';
+
+    // Apply container styles based on mode
+    const wrap = overlay.querySelector('.teaser-wrap');
+    if (fullscreen) wrap.classList.add('fullscreen'); else wrap.classList.remove('fullscreen');
+
+    // Toggle close button
+    const closeBtn = overlay.querySelector('.teaser-close');
+    if (closeBtn) closeBtn.style.display = showClose ? 'inline-flex' : 'none';
+
+    // Ensure skip button exists when needed
+    let skipBtn = overlay.querySelector('.teaser-skip');
+    if (showSkip) {
+        if (!skipBtn) {
+            skipBtn = document.createElement('button');
+            skipBtn.className = 'teaser-skip';
+            skipBtn.textContent = 'Skip';
+            skipBtn.addEventListener('click', (e) => { e.stopPropagation(); hideTeaserOverlay(); });
+            wrap.appendChild(skipBtn);
+        } else {
+            skipBtn.style.display = 'inline-block';
+        }
+    } else if (skipBtn) {
+        skipBtn.style.display = 'none';
+    }
+
+    // Intro logo above Skip button
+    if (mode === 'intro') {
+        let logo = overlay.querySelector('.teaser-logo');
+        if (!logo) {
+            logo = document.createElement('img');
+            logo.className = 'teaser-logo';
+            logo.src = 'assets/images/disk.png';
+            logo.alt = 'YouFloww Logo';
+            wrap.appendChild(logo);
+        } else {
+            logo.style.display = 'block';
+        }
+    } else {
+        const logo = overlay.querySelector('.teaser-logo');
+        if (logo) logo.style.display = 'none';
+    }
+
+    // Ensure sound toggle exists when needed (for intro mode)
+    let soundBtn = overlay.querySelector('.teaser-sound');
+    if (showSound) {
+        if (!soundBtn) {
+            soundBtn = document.createElement('button');
+            soundBtn.className = 'teaser-sound';
+            soundBtn.innerHTML = '<i class="fas fa-volume-mute"></i>';
+            wrap.appendChild(soundBtn);
+        } else {
+            soundBtn.style.display = 'inline-flex';
+        }
+    } else if (soundBtn) {
+        soundBtn.style.display = 'none';
+    }
+
+    const video = document.getElementById('teaserVideo');
+    if (soundBtn && video) {
+        const updateIcon = () => {
+            soundBtn.innerHTML = video.muted ? '<i class="fas fa-volume-mute"></i>' : '<i class="fas fa-volume-up"></i>';
+            soundBtn.title = video.muted ? 'Sound off' : 'Sound on';
+        };
+        updateIcon();
+        soundBtn.onclick = (e) => {
+            e.stopPropagation();
+            // Unmute/mute; click is a user gesture so audio should play
+            video.muted = !video.muted;
+            updateIcon();
+            // If unmuting and video is paused (unlikely on muted autoplay), try play again
+            if (!video.muted && video.paused) {
+                video.play().catch(() => {
+                    // Fallback: show controls
+                    video.setAttribute('controls', 'controls');
+                });
+            }
+        };
+    }
+
+    if (video) {
+        // Source is assets/images/video.mp4
+        video.src = 'assets/images/video.mp4';
+        // Apply slight zoom only for intro mode to crop watermark
+        if (mode === 'intro') video.classList.add('intro-zoom'); else video.classList.remove('intro-zoom');
+        video.muted = shouldMute;
+        video.currentTime = 0;
+        video.onended = () => hideTeaserOverlay();
+        overlay.classList.remove('hidden');
+        // Attempt to play with sound if requested
+        const tryPlay = () => video.play().catch((err) => {
+            // If autoplay with sound is blocked, show a tiny overlay control to start
+            if (!video.muted) {
+                video.removeAttribute('controls');
+                // Create tap-to-play overlay button if not present
+                let tapBtn = overlay.querySelector('#teaserTapToPlay');
+                if (!tapBtn) {
+                    tapBtn = document.createElement('button');
+                    tapBtn.id = 'teaserTapToPlay';
+                    tapBtn.textContent = 'Tap to Play';
+                    tapBtn.style.position = 'absolute';
+                    tapBtn.style.left = '50%';
+                    tapBtn.style.top = '50%';
+                    tapBtn.style.transform = 'translate(-50%, -50%)';
+                    tapBtn.style.padding = '10px 16px';
+                    tapBtn.style.borderRadius = '10px';
+                    tapBtn.style.border = '1px solid rgba(255,255,255,0.25)';
+                    tapBtn.style.background = 'rgba(0,0,0,0.6)';
+                    tapBtn.style.color = '#fff';
+                    tapBtn.style.zIndex = '6';
+                    tapBtn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        tapBtn.remove();
+                        video.play().catch(() => {
+                            // As a fallback, reveal controls
+                            video.setAttribute('controls', 'controls');
+                        });
+                    });
+                    wrap.appendChild(tapBtn);
+                }
+            } else {
+                // If muted and still fails, show controls
+                video.setAttribute('controls', 'controls');
+            }
+        });
+        tryPlay();
+
+        // Intro mode: clicking anywhere on the video area enables sound (no separate button)
+        if (mode === 'intro') {
+            const onTapEnableSound = (e) => {
+                // Avoid hijacking Skip button clicks
+                if (e.target && (e.target.classList && (e.target.classList.contains('teaser-skip') || e.target.classList.contains('teaser-close')))) return;
+                // Only act if currently muted
+                if (video.muted) {
+                    video.muted = false;
+                    video.play().catch(() => {
+                        // As a fallback, reveal native controls
+                        video.setAttribute('controls', 'controls');
+                    });
+                }
+            };
+            if (!wrap.dataset.soundHandlerAttached) {
+                wrap.addEventListener('click', onTapEnableSound);
+                wrap.dataset.soundHandlerAttached = 'true';
+            }
+        }
+    }
+}
+function hideTeaserOverlay() {
+    const overlay = document.getElementById('teaserOverlay');
+    const video = document.getElementById('teaserVideo');
+    if (video) { try { video.pause(); } catch {} }
+    if (overlay) overlay.classList.add('hidden');
+}
+// FIREBASE SDKs - Imported from index.html
+import { initializeApp } from "https://www.gstatic.com/firebasejs/9.6.1/firebase-app.js";
+import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut, GoogleAuthProvider, signInWithPopup, signInAnonymously, linkWithPopup, signInWithRedirect, getRedirectResult, setPersistence, browserLocalPersistence } from "https://www.gstatic.com/firebasejs/9.6.1/firebase-auth.js";
+import { getFirestore, doc, getDoc, setDoc, collection, query, where, orderBy, limit, getDocs, onSnapshot, updateDoc, deleteDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/9.6.1/firebase-firestore.js";
+import { getAnalytics } from "https://www.gstatic.com/firebasejs/9.6.1/firebase-analytics.js";
+
+
+
+// ============ GUEST MODE SYSTEM ============
+let isGuestMode = false;
+// Legacy guest presence variables removed - using unified presence system now
+
+// Store guest event listeners for proper cleanup
+const guestEventListeners = new Map();
+
+// Initialize guest mode state from localStorage on page load
+function initializeGuestMode() {
+    let guestData = null;
+    let guestModeFlag = null;
+    
+    try {
+        guestData = localStorage.getItem('youfloww_guest');
+        guestModeFlag = localStorage.getItem('youfloww_guest_mode');
+    } catch (error) {
+        console.warn('localStorage not available:', error);
+        return false;
+    }
+    
+    // Check if user was previously in guest mode
+    if (guestModeFlag === 'true' || guestData) {
+        // Restoring guest mode from previous session
+        isGuestMode = true;
+        
+        // Hide auth modal and show app
+        if (DOMElements.authModal) {
+            DOMElements.authModal.classList.remove('visible');
+        }
+        if (DOMElements.appContainer) {
+            DOMElements.appContainer.classList.remove('hidden');
+        }
+        
+        // Load guest data
+        currentUserData = loadGuestData() || getDefaultUserData();
+        
+        // Apply guest restrictions immediately
+        setTimeout(() => {
+            applyGuestRestrictions();
+            updateHeaderForGuest();
+            initializeAppState();
+            // Guest mode restored successfully
+        }, 100);
+        
+        return true;
+    }
+    
+    return false;
+}
+
+// Save guest mode state to localStorage
+function saveGuestModeState() {
+    try {
+        if (isGuestMode) {
+            localStorage.setItem('youfloww_guest_mode', 'true');
+        } else {
+            localStorage.removeItem('youfloww_guest_mode');
+        }
+    } catch (error) {
+        console.warn('Failed to save guest mode state:', error);
+    }
+}
+
+// Features that require login for guests
+// regularTasks removed from guest restrictions - guests should be able to create and manage regular tasks
+const RESTRICTED_FEATURES = {
+    stats: ['statsBtn', 'shareStatsBtn'],
+    achievements: ['achievementsBtn'], // Lock badge/achievement viewing for guests
+    // leaderboards removed - guests can VIEW leaderboards but not participate
+    journal: ['journal-section', 'upload-image-btn', 'save-journal-btn'],
+    timetable: ['timetable-section', 'add-timeslot-btn'],
+    profile: ['changeNameBtn', 'clearDataBtn']
+};
+
+// Generate temporary guest ID
+function generateGuestId() {
+    return 'guest_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+}
+
+// Show login prompt for restricted features
+function showLoginPrompt(featureName) {
+    // Remove any existing guest prompts first
+    const existingPrompts = document.querySelectorAll('.guest-login-prompt');
+    existingPrompts.forEach(prompt => prompt.remove());
+    
+    const modal = document.createElement('div');
+    modal.className = 'modal visible guest-login-prompt';
+    modal.innerHTML = `
+        <div class="modal-content" style="max-width: 400px; text-align: center;">
+            <h3>🔒 Sign In Required</h3>
+            <p>Please sign in to use <strong>${featureName}</strong> and save your progress.</p>
+            <div style="display: flex; gap: 1rem; margin-top: 1.5rem;">
+                <button class="guest-signin-btn header-btn" style="flex: 1;">Sign In</button>
+                <button class="guest-cancel-btn btn-danger" style="flex: 1;">Cancel</button>
+            </div>
+        </div>
+    `;
+    
+    document.body.appendChild(modal);
+    
+    // Use event delegation for immediate response
+    const signInBtn = modal.querySelector('.guest-signin-btn');
+    const cancelBtn = modal.querySelector('.guest-cancel-btn');
+    
+    signInBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        // Guest sign in clicked
+        modal.remove();
+        showAuthModal();
+    });
+    
+    cancelBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        // Guest cancel clicked
+        modal.remove();
+    });
+    
+    // Close on outside click
+    modal.addEventListener('click', (e) => {
+        if (e.target === modal) {
+            modal.remove();
+        }
+    });
+    
+    // Focus the sign in button for better UX
+    setTimeout(() => signInBtn.focus(), 100);
+}
+
+// Show auth modal
+function showAuthModal() {
+    // Showing auth modal
+    
+    // Ensure auth modal exists and is shown
+    if (DOMElements.authModal) {
+        DOMElements.authModal.classList.add('visible');
+        
+        // Show signup form by default
+        setTimeout(() => {
+            const signupForm = document.getElementById('signup-form');
+            const loginForm = document.getElementById('login-form');
+            
+            if (signupForm && loginForm) {
+                // Show login form by default
+                signupForm.classList.add('hidden');
+                loginForm.classList.remove('hidden');
+                // Auth modal forms configured
+            } else {
+                // Auth forms not found - this is expected in some cases
+            }
+        }, 50);
+    } else {
+        // Auth modal not found in DOMElements
+        
+        // Fallback: try to find it directly
+        const authModal = document.getElementById('authModal');
+        if (authModal) {
+            authModal.classList.add('visible');
+            // Auth modal found via fallback
+        } else {
+            // Auth modal not found anywhere in DOM
+        }
+    }
+}
+
+// Legacy guest presence functions removed - now using unified presence system
+
+// Add guest mode restrictions to UI elements - BULLETPROOF VERSION
+function applyGuestRestrictions() {
+    if (!isGuestMode) {
+        // Not in guest mode, skipping restrictions
+        return;
+    }
+    
+    // Applying guest restrictions
+    
+    // Add guest mode indicator to body
+    document.body.classList.add('guest-mode');
+    
+    // Clear any existing guest event listeners first
+    clearAllGuestEventListeners();
+    
+    let totalProcessed = 0;
+    let totalLocked = 0;
+    
+    Object.entries(RESTRICTED_FEATURES).forEach(([featureType, elementIds]) => {
+        // Processing feature: ${featureType}
+        
+        elementIds.forEach(id => {
+            const element = document.getElementById(id);
+            totalProcessed++;
+            
+            if (element) {
+                // Found element: ${id}
+                
+                // Skip leaderboards - viewable by guests
+                if (featureType === 'leaderboards') {
+                    // Skipping ${id} - viewable by guests
+                    return;
+                }
+                
+                // FORCE CLEAN SLATE - Remove all existing restrictions
+                removeElementRestrictions(element, id);
+                
+                // Apply new restrictions
+                applyElementRestrictions(element, id, featureType);
+                totalLocked++;
+                
+            } else {
+                // Element not found: ${id}
+            }
+        });
+    });
+    
+    // Hide completely restricted sections
+    hideRestrictedSections();
+    
+    // Update header
+    updateHeaderForGuest();
+    
+    // Restriction summary: ${totalLocked}/${totalProcessed} elements locked
+    
+    // Verify restrictions were applied
+    setTimeout(() => {
+        verifyGuestRestrictions();
+    }, 100);
+}
+
+// Remove all restrictions from a specific element
+function removeElementRestrictions(element, id) {
+    // Remove restriction marker
+    element.dataset.guestRestricted = 'false';
+    
+    // Remove all lock icons
+    const lockIcons = element.querySelectorAll('.guest-lock-icon');
+    lockIcons.forEach(icon => {
+        icon.remove();
+        // Removed lock icon from ${id}
+    });
+    
+    // Remove guest event listeners
+    const listenerId = `guest_${id}`;
+    if (guestEventListeners.has(listenerId)) {
+        const { handler, options } = guestEventListeners.get(listenerId);
+        element.removeEventListener('click', handler, options);
+        guestEventListeners.delete(listenerId);
+        console.log(`🗑️ Removed guest event listener from ${id}`);
+    }
+    
+    // Reset element styles
+    element.style.pointerEvents = '';
+    element.style.opacity = '';
+    element.style.cursor = '';
+}
+
+// Apply restrictions to a specific element
+function applyElementRestrictions(element, id, featureType) {
+    // Mark as restricted
+    element.dataset.guestRestricted = 'true';
+    
+    // Create and store event listener
+    const handler = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        console.log(`🚫 Guest restriction triggered: ${featureType}`);
+        showLoginPrompt(featureType.charAt(0).toUpperCase() + featureType.slice(1));
+        return false;
+    };
+    
+    const options = { capture: true, passive: false };
+    const listenerId = `guest_${id}`;
+    
+    // Store listener for later removal
+    guestEventListeners.set(listenerId, { handler, options });
+    
+    // Add event listener
+    element.addEventListener('click', handler, options);
+    
+    // Add visual lock indicator
+    element.style.position = 'relative';
+    const lockIcon = document.createElement('span');
+    lockIcon.className = 'guest-lock-icon';
+    lockIcon.innerHTML = '🔒';
+    lockIcon.style.cssText = `
+        position: absolute;
+        top: -5px;
+        right: -5px;
+        font-size: 14px;
+        z-index: 1000;
+        pointer-events: none;
+        background: rgba(0,0,0,0.8);
+        border-radius: 50%;
+        width: 20px;
+        height: 20px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: white;
+        border: 1px solid rgba(255,255,255,0.3);
+    `;
+    element.appendChild(lockIcon);
+    
+    console.log(`🔐 Applied restrictions to ${id}`);
+}
+
+// Clear all guest event listeners
+function clearAllGuestEventListeners() {
+    console.log(`🧹 Clearing ${guestEventListeners.size} guest event listeners`);
+    
+    guestEventListeners.forEach((listenerData, listenerId) => {
+        const elementId = listenerId.replace('guest_', '');
+        const element = document.getElementById(elementId);
+        
+        if (element) {
+            const { handler, options } = listenerData;
+            element.removeEventListener('click', handler, options);
+            console.log(`✅ Cleared listener for ${elementId}`);
+        }
+    });
+    
+    guestEventListeners.clear();
+}
+
+// Hide sections that are completely restricted
+function hideRestrictedSections() {
+    const restrictedSections = ['achievements-section'];
+    restrictedSections.forEach(sectionId => {
+        const section = document.getElementById(sectionId);
+        if (section) {
+            section.style.display = 'none';
+            console.log(`🙈 Hidden section: ${sectionId}`);
+        }
+    });
+}
+
+// Verify guest restrictions are properly applied
+function verifyGuestRestrictions() {
+    const restrictedElements = document.querySelectorAll('[data-guest-restricted="true"]');
+    const lockIcons = document.querySelectorAll('.guest-lock-icon');
+    const activeListeners = guestEventListeners.size;
+    
+    console.log('🔍 VERIFICATION RESULTS:');
+    console.log(`   Restricted elements: ${restrictedElements.length}`);
+    console.log(`   Lock icons: ${lockIcons.length}`);
+    console.log(`   Active listeners: ${activeListeners}`);
+    console.log(`   Guest mode class: ${document.body.classList.contains('guest-mode')}`);
+    
+    if (restrictedElements.length === 0 && isGuestMode) {
+        console.error('❌ CRITICAL: No restricted elements found in guest mode!');
+        // Retry application
+        setTimeout(() => {
+            console.log('🔄 Retrying guest restrictions...');
+            applyGuestRestrictions();
+        }, 500);
+    } else if (isGuestMode) {
+        console.log('✅ Guest restrictions verified successfully');
+    }
+}
+
+// BULLETPROOF RESTRICTION REMOVAL SYSTEM
+function removeAllGuestRestrictions() {
+    console.log('🔓 REMOVING ALL GUEST RESTRICTIONS - BULLETPROOF VERSION');
+    
+    // Step 1: Remove guest mode class
+    document.body.classList.remove('guest-mode');
+    console.log('✅ Removed guest-mode class from body');
+    
+    // Step 2: Clear ALL tracked guest event listeners
+    clearAllGuestEventListeners();
+    
+    // Step 3: Process all restricted elements
+    let totalProcessed = 0;
+    let totalUnlocked = 0;
+    
+    Object.entries(RESTRICTED_FEATURES).forEach(([featureType, elementIds]) => {
+        console.log(`🔓 Unlocking feature: ${featureType}`);
+        
+        elementIds.forEach(id => {
+            const element = document.getElementById(id);
+            totalProcessed++;
+            
+            if (element) {
+                const wasRestricted = element.dataset.guestRestricted === 'true';
+                
+                if (wasRestricted) {
+                    // Completely remove all restrictions
+                    removeElementRestrictions(element, id);
+                    totalUnlocked++;
+                    console.log(`✅ Unlocked: ${id}`);
+                } else {
+                    // Ensure element is clean anyway
+                    element.dataset.guestRestricted = 'false';
+                    console.log(`🧼 Ensured clean: ${id}`);
+                }
+            } else {
+                // Element not found: ${id}
+            }
+        });
+    });
+    
+    // Step 4: Re-enable hidden sections
+    showRestrictedSections();
+    
+    // Step 5: Update header
+    updateHeaderForGuest();
+    
+    console.log(`📊 UNLOCK SUMMARY: ${totalUnlocked}/${totalProcessed} elements unlocked`);
+    
+    // Step 6: Comprehensive verification
+    setTimeout(() => {
+        verifyRestrictionRemoval();
+    }, 100);
+    
+    // Step 7: Final cleanup pass
+    setTimeout(() => {
+        performFinalCleanup();
+    }, 200);
+    
+    console.log('✅ BULLETPROOF RESTRICTION REMOVAL COMPLETED');
+}
+
+// Show sections that were hidden for guests
+function showRestrictedSections() {
+    const restrictedSections = ['achievements-section'];
+    restrictedSections.forEach(sectionId => {
+        const section = document.getElementById(sectionId);
+        if (section) {
+            section.style.display = '';
+            section.style.pointerEvents = '';
+            section.style.opacity = '';
+            section.classList.remove('guest-hidden');
+            console.log(`👁️ Restored section: ${sectionId}`);
+        }
+    });
+}
+
+// Verify all restrictions have been removed
+function verifyRestrictionRemoval() {
+    const remainingRestricted = document.querySelectorAll('[data-guest-restricted="true"]');
+    const remainingLocks = document.querySelectorAll('.guest-lock-icon');
+    const remainingListeners = guestEventListeners.size;
+    
+    console.log('🔍 RESTRICTION REMOVAL VERIFICATION:');
+    console.log(`   Remaining restricted elements: ${remainingRestricted.length}`);
+    console.log(`   Remaining lock icons: ${remainingLocks.length}`);
+    console.log(`   Remaining guest listeners: ${remainingListeners}`);
+    console.log(`   Guest mode class removed: ${!document.body.classList.contains('guest-mode')}`);
+    
+    if (remainingRestricted.length > 0 || remainingLocks.length > 0 || remainingListeners > 0) {
+        console.error('❌ CRITICAL: Some restrictions still present!');
+        
+        // Force clean remaining elements
+        remainingRestricted.forEach(el => {
+            el.dataset.guestRestricted = 'false';
+            console.log('🔥 Force cleaned restricted element');
+        });
+        
+        remainingLocks.forEach(lock => {
+            lock.remove();
+            console.log('🔥 Force removed lock icon');
+        });
+        
+        guestEventListeners.clear();
+        console.log('🔥 Force cleared remaining listeners');
+    } else {
+        console.log('✅ ALL RESTRICTIONS SUCCESSFULLY REMOVED!');
+    }
+}
+
+// Perform final cleanup to ensure everything is working
+function performFinalCleanup() {
+    console.log('🧹 Performing final cleanup...');
+    
+    // Test key restricted elements
+    const testElements = ['statsBtn', 'achievementsBtn'];
+    
+    testElements.forEach(id => {
+        const element = document.getElementById(id);
+        if (element) {
+            const hasRestriction = element.dataset.guestRestricted === 'true';
+            const hasLock = element.querySelector('.guest-lock-icon');
+            const isClickable = !element.style.pointerEvents || element.style.pointerEvents !== 'none';
+            
+            console.log(`🔍 Testing ${id}:`);
+            console.log(`   Has restriction: ${hasRestriction}`);
+            console.log(`   Has lock: ${!!hasLock}`);
+            console.log(`   Is clickable: ${isClickable}`);
+            
+            if (hasRestriction || hasLock || !isClickable) {
+                console.error(`❌ ${id} still has issues!`);
+                // Force fix
+                element.dataset.guestRestricted = 'false';
+                if (hasLock) hasLock.remove();
+                element.style.pointerEvents = '';
+                console.log(`🔥 Force fixed ${id}`);
+            } else {
+                console.log(`✅ ${id} is fully functional`);
+            }
+        }
+    });
+    
+    console.log('\u2705 Final cleanup completed');
+}
+
+// DEBUG FUNCTIONS - Can be called manually in console
+window.debugGuestRestrictions = () => {
+    // Debug: Current Guest Restriction Status
+    console.log('   isGuestMode:', isGuestMode);
+    console.log('   Body has guest-mode class:', document.body.classList.contains('guest-mode'));
+    console.log('   Guest event listeners count:', guestEventListeners.size);
+    
+    const restrictedElements = document.querySelectorAll('[data-guest-restricted="true"]');
+    const lockIcons = document.querySelectorAll('.guest-lock-icon');
+    
+    console.log('   Restricted elements found:', restrictedElements.length);
+    console.log('   Lock icons found:', lockIcons.length);
+    
+    // Test each restricted feature
+    Object.entries(RESTRICTED_FEATURES).forEach(([featureType, elementIds]) => {
+        console.log(`\ud83d\udcc2 ${featureType}:`);
+        elementIds.forEach(id => {
+            const element = document.getElementById(id);
+            if (element) {
+                const isRestricted = element.dataset.guestRestricted === 'true';
+                const hasLock = !!element.querySelector('.guest-lock-icon');
+                console.log(`   ${id}: restricted=${isRestricted}, hasLock=${hasLock}`);
+            } else {
+                console.log(`   ${id}: NOT FOUND`);
+            }
+        });
+    });
+};
+
+window.forceRemoveAllRestrictions = () => {
+    console.log('\ud83d\udd25 FORCE REMOVING ALL RESTRICTIONS');
+    
+    // Force clear everything
+    isGuestMode = false;
+    document.body.classList.remove('guest-mode');
+    guestEventListeners.clear();
+    
+    // Remove all restriction markers and lock icons
+    const allRestricted = document.querySelectorAll('[data-guest-restricted]');
+    const allLocks = document.querySelectorAll('.guest-lock-icon');
+    
+    allRestricted.forEach(el => {
+        el.dataset.guestRestricted = 'false';
+        el.style.pointerEvents = '';
+        el.style.opacity = '';
+        el.style.cursor = '';
+    });
+    
+    allLocks.forEach(lock => lock.remove());
+    
+    // Show all sections
+    document.querySelectorAll('section').forEach(section => {
+        section.style.display = '';
+        section.style.pointerEvents = '';
+        section.style.opacity = '';
+    });
+    
+    console.log('\u2705 FORCE REMOVAL COMPLETED');
+    console.log('   Removed', allRestricted.length, 'restriction markers');
+    console.log('   Removed', allLocks.length, 'lock icons');
+};
+
+window.testFeatureAccess = (elementId) => {
+    console.log(`\ud83e\uddea Testing feature access: ${elementId}`);
+    
+    const element = document.getElementById(elementId);
+    if (!element) {
+        console.error('Element not found!');
+        return;
+    }
+    
+    console.log('   Element found:', !!element);
+    console.log('   Is restricted:', element.dataset.guestRestricted === 'true');
+    console.log('   Has lock icon:', !!element.querySelector('.guest-lock-icon'));
+    console.log('   Pointer events:', element.style.pointerEvents || 'auto');
+    console.log('   Opacity:', element.style.opacity || '1');
+    
+    // Try clicking it
+    try {
+        element.click();
+        console.log('\u2705 Click test successful');
+    } catch (e) {
+        console.error('\u274c Click test failed:', e);
+    }
+};
+
+console.log('\ud83d\udd27 Debug functions available:');
+console.log('   debugGuestRestrictions() - Show current status');
+console.log('   forceRemoveAllRestrictions() - Nuclear option');
+console.log('   testFeatureAccess("elementId") - Test specific element');
+
+// Update header buttons based on user status
+function updateHeaderForGuest() {
+    const logoutBtn = document.getElementById('logoutBtn');
+    
+    if (isGuestMode) {
+        // Replace logout button with sign in button for guests
+        if (logoutBtn) {
+            logoutBtn.textContent = 'Sign In';
+            logoutBtn.className = 'header-btn btn-primary';
+            logoutBtn.style.backgroundColor = '#2196F3';
+            logoutBtn.style.color = 'white';
+            logoutBtn.style.border = '1px solid #1976D2';
+            logoutBtn.style.borderRadius = '6px';
+            logoutBtn.style.padding = '8px 16px';
+            logoutBtn.style.fontSize = '14px';
+            logoutBtn.style.fontWeight = '500';
+            logoutBtn.style.cursor = 'pointer';
+            logoutBtn.style.transition = 'all 0.2s ease';
+            
+            // Remove existing event listeners by cloning the button
+            const newBtn = logoutBtn.cloneNode(true);
+            logoutBtn.parentNode.replaceChild(newBtn, logoutBtn);
+            
+            // Add hover effects
+            newBtn.addEventListener('mouseenter', () => {
+                newBtn.style.backgroundColor = '#1976D2';
+                newBtn.style.transform = 'translateY(-1px)';
+            });
+            
+            newBtn.addEventListener('mouseleave', () => {
+                newBtn.style.backgroundColor = '#2196F3';
+                newBtn.style.transform = 'translateY(0)';
+            });
+            
+            // Add sign in functionality
+            newBtn.addEventListener('click', (e) => {
+                e.preventDefault();
+                console.log('Guest sign in button clicked');
+                showAuthModal();
+            });
+            
+            console.log('Header updated for guest mode - showing Sign In button');
+        }
+    } else {
+        // Restore logout button for logged-in users
+        if (logoutBtn) {
+            logoutBtn.textContent = 'Logout';
+            logoutBtn.className = 'header-btn btn-danger';
+            logoutBtn.style.backgroundColor = '#f44336';
+            logoutBtn.style.color = 'white';
+            logoutBtn.style.border = '1px solid #d32f2f';
+            logoutBtn.style.borderRadius = '6px';
+            logoutBtn.style.padding = '8px 16px';
+            logoutBtn.style.fontSize = '14px';
+            logoutBtn.style.fontWeight = '500';
+            logoutBtn.style.cursor = 'pointer';
+            logoutBtn.style.transition = 'all 0.2s ease';
+            
+            // Remove existing event listeners by cloning the button
+            const newBtn = logoutBtn.cloneNode(true);
+            logoutBtn.parentNode.replaceChild(newBtn, logoutBtn);
+            
+            // Add hover effects
+            newBtn.addEventListener('mouseenter', () => {
+                newBtn.style.backgroundColor = '#d32f2f';
+                newBtn.style.transform = 'translateY(-1px)';
+            });
+            
+            newBtn.addEventListener('mouseleave', () => {
+                newBtn.style.backgroundColor = '#f44336';
+                newBtn.style.transform = 'translateY(0)';
+            });
+            
+            // Add logout functionality
+            newBtn.addEventListener('click', (e) => {
+                e.preventDefault();
+                console.log('Logout button clicked');
+                if (confirm('Are you sure you want to logout?')) {
+                    signOut(auth);
+                }
+            });
+            
+            console.log('Header updated for logged-in user - showing Logout button');
+        }
+    }
+}
+
+// Guest Mode Handler
+document.addEventListener('DOMContentLoaded', async () => {
+    // Initialize guest mode state from previous session
+    const wasGuestRestored = initializeGuestMode();
+
+    
+    const guestBtn = document.getElementById("continueWithoutSignupBtn");
+    const guestWarning = document.getElementById("guestWarning");
+    
+    if (guestBtn) {
+        guestBtn.addEventListener('click', async () => {
+            console.log('Entering guest mode...');
+            
+            // Set guest mode flag FIRST
+            isGuestMode = true;
+            
+            // Save guest mode state for persistence
+            saveGuestModeState();
+            
+            // Clear any residual restriction states from previous sessions
+            console.log('\ud83e\uddfc Clearing any previous restriction states...');
+            Object.entries(RESTRICTED_FEATURES).forEach(([featureType, elementIds]) => {
+                elementIds.forEach(id => {
+                    const element = document.getElementById(id);
+                    if (element) {
+                        // Reset restriction state completely
+                        element.dataset.guestRestricted = null;
+                        // Remove any existing lock icons
+                        const existingLock = element.querySelector('.guest-lock-icon');
+                        if (existingLock) {
+                            existingLock.remove();
+                        }
+                    }
+                });
+            });
+            
+            // Ensure app is visible and auth modal hidden
+            DOMElements.appContainer.classList.remove('hidden');
+            DOMElements.authModal.classList.remove('visible');
+            
+            if (guestWarning) {
+                guestWarning.classList.remove('hidden');
+            }
+            
+            // Load guest data (only in localStorage, never Firestore)
+            currentUserData = loadGuestData() || getDefaultUserData();
+            
+            // CRITICAL: Apply guest restrictions with force refresh
+            console.log('\ud83d\udd12 Force applying guest restrictions after logout...');
+            applyGuestRestrictions();
+            
+            // Apply restrictions multiple times to ensure they stick
+            setTimeout(() => {
+                console.log('\ud83d\udd04 Re-applying guest restrictions (delay 1)...');
+                applyGuestRestrictions();
+            }, 100);
+            
+            setTimeout(() => {
+                console.log('\ud83d\udd04 Re-applying guest restrictions (delay 2)...');
+                applyGuestRestrictions();
+            }, 500);
+            
+            // Initialize app with restricted features
+            initializeAppState();
+            updateLeaderboardCTA();
+            
+            // Start presence system for live count (guest will be counted)
+            console.log('\ud83d\udc40 Starting presence system for guest...');
+            startPresence();
+            
+            // Apply default nature theme for all users (guest and new)
+            console.log('\ud83c\udf3f Applying default nature theme...');
+            if (currentUserData.theme && currentUserData.theme.youtubeVideoId) {
+                // Use the default nature video background
+                applyTheme('youtube', currentUserData.theme.youtubeVideoId);
+                console.log('\u2705 Default nature theme applied:', currentUserData.theme.youtubeVideoId);
+            }
+            
+            // Final verification
+            setTimeout(() => {
+                console.log('\ud83d\udd0d Final guest restrictions verification...');
+                const restrictedElements = document.querySelectorAll('[data-guest-restricted="true"]');
+                const lockIcons = document.querySelectorAll('.guest-lock-icon');
+                console.log('\ud83d\udcca Restriction status:', {
+                    restrictedElements: restrictedElements.length,
+                    lockIcons: lockIcons.length,
+                    isGuestMode,
+                    bodyHasGuestClass: document.body.classList.contains('guest-mode')
+                });
+                
+                if (restrictedElements.length === 0 || lockIcons.length === 0) {
+                    console.error('\u274c Restrictions not applied properly, forcing reapplication...');
+                    applyGuestRestrictions();
+                }
+            }, 1000);
+            
+            console.log('\u2705 Guest mode fully activated with verified restrictions');
+        });
+    }
+    
+    // Cleanup on page unload
+    window.addEventListener('beforeunload', cleanupGuestPresence);
+    window.addEventListener('pagehide', cleanupGuestPresence);
 });
 
 function getDefaultUserData() {
@@ -195,8 +1161,20 @@ function getDefaultUserData() {
         longestSession: 0,
         todaySessions: 0,
         lastSessionDate: null,
+        // Rolling 7-day aggregates (pruned to last 7 days)
         weeklyFocus: {},
         weeklyFocusSeconds: {},
+        weeklySessions: {},
+        weeklyCompletedSessions: {},
+        weeklyEarlyEndedSessions: {},
+        weeklyAnonymousSeconds: {},
+        weeklyAnonymousSessions: {},
+        // Per-day task seconds to build weekly task breakdown without storing full sessions
+        weeklyTaskSecondsByDate: {}, // { YYYY-MM-DD: { taskLabel: seconds } }
+        weeklyCategorySecondsByDate: {}, // { YYYY-MM-DD: { categoryId: seconds } }
+        weeklyCategoryCompletionsByDate: {}, // { YYYY-MM-DD: { categoryId: count } }
+        // User-managed canonical task list
+        regularTasks: [], // [{ id, name }]
         todos: [],
         journalEntries: {},
         timetable: {},
@@ -207,7 +1185,7 @@ function getDefaultUserData() {
             soundProfile: "indian",
             isAccountabilityOn: false,
         },
-        theme: { backgroundPath: null, youtubeVideoId: null }
+        theme: { backgroundPath: null, youtubeVideoId: "6KL2QZ91kAM" } // Default to nature YouTube background
     };
 }
 
@@ -235,24 +1213,112 @@ let userDataRef = null;
 // LEADERBOARD HELPERS (Public Users projection)
 // ===================================================================================
 function getTodayKey() {
-    return new Date().toISOString().slice(0, 10);
+    // Use local date key (not UTC) so day boundaries match the user's timezone
+    return getLocalDateKey();
+}
+
+// Local date helpers for robust day-boundary handling
+function dateKeyToLocalDate(key) {
+    // key format: YYYY-MM-DD
+    if (!key || typeof key !== 'string') return new Date();
+    const [y, m, d] = key.split('-').map(Number);
+    return new Date(y, (m || 1) - 1, d || 1);
+}
+function diffLocalDateKeysDays(a, b) {
+    // Positive if b is after a (in days)
+    const da = dateKeyToLocalDate(a);
+    const db = dateKeyToLocalDate(b);
+    const msPerDay = 24 * 60 * 60 * 1000;
+    // Normalize to local midnight by constructing Date(y,m,d)
+    const diff = Math.round((db - da) / msPerDay);
+    return diff;
+}
+
+// Track local day to detect rollovers while the app is open
+let lastLocalDayKey = null;
+let _dayWatcherInterval = null;
+function ensureDailyRollovers() {
+    try {
+        const today = getLocalDateKey();
+        if (!lastLocalDayKey) lastLocalDayKey = today;
+        // Reset "today" counters in UI when calendar day changes (even before first session)
+        if (currentUserData && currentUserData.lastSessionDate !== today) {
+            currentUserData.todaySessions = 0;
+            // Do not overwrite lastSessionDate here; it will update on first session of the new day
+            saveUserData();
+        }
+        // If user missed a day (gap > 1), reset streak to 0 so leaderboard reflects reality
+        try {
+            if (currentUserData && currentUserData.lastStreakDate) {
+                const gap = diffLocalDateKeysDays(currentUserData.lastStreakDate, today);
+                if (gap > 1 && (currentUserData.streakCount || 0) > 0) {
+                    currentUserData.streakCount = 0;
+                    DOMElements.streak.count.textContent = 0;
+                    saveUserData();
+                }
+            }
+        } catch (e) { /* ignore */ }
+        // Make sure leaderboard projection points to today (so boards show up-to-date day)
+        updatePublicUserDoc();
+        // Update charts and stats displays to reflect the new day baseline
+        try { updateStatsDisplay(); } catch {}
+        try { renderCharts(); } catch {}
+    } catch (e) { console.warn('ensureDailyRollovers failed', e); }
+}
+function onNewLocalDay() {
+    // Called when local date boundary is crossed while app is open
+    lastLocalDayKey = getLocalDateKey();
+    ensureDailyRollovers();
+    // Refresh both leaderboards immediately
+    try { refreshLeaderboard(); } catch {}
+    try { refreshStreakLeaderboard(); } catch {}
+    // Refresh daily quote cache
+    try { fetchQuoteOfTheDay(); } catch {}
+    // Maybe show weekly report if Sunday
+    try { maybeShowWeeklyReportPopup(); } catch {}
+}
+function startDayBoundaryWatcher() {
+    if (_dayWatcherInterval) clearInterval(_dayWatcherInterval);
+    lastLocalDayKey = getLocalDateKey();
+    _dayWatcherInterval = setInterval(() => {
+        const nowKey = getLocalDateKey();
+        if (nowKey !== lastLocalDayKey) {
+            onNewLocalDay();
+        }
+    }, 30000); // check every 30s to catch midnight reliably
 }
 
 async function updatePublicUserDoc() {
     try {
-        if (isGuestMode || !auth.currentUser) return;
+        // Explicitly exclude guest users from leaderboards
+        if (isGuestMode || !auth.currentUser) {
+            console.log('🚫 Guest user excluded from leaderboards:', { isGuestMode, hasAuth: !!auth.currentUser });
+            return;
+        }
+        
+        console.log('🏆 Updating leaderboard data for logged-in user');
         const today = getTodayKey();
         const sec = (currentUserData.weeklyFocusSeconds && currentUserData.weeklyFocusSeconds[today]) || (((currentUserData.weeklyFocus && currentUserData.weeklyFocus[today]) || 0) * 60);
         const minutesFloat = sec / 60;
         const profileName = currentUserData.profileName || "Floww User";
+        const currentStreak = currentUserData.streakCount || 0;
+        
         const ref = doc(db, 'publicUsers', auth.currentUser.uid);
-        await setDoc(ref, {
+        const leaderboardData = {
             profileName,
             todayFocusMinutes: parseFloat(minutesFloat.toFixed(2)),
-            date: today
-        }, { merge: true });
-        // Instantly refresh leaderboard after successful write
+            currentStreak: currentStreak,
+            lastStreakUpdate: today,
+            date: today,
+            isGuest: false // Explicitly mark as non-guest
+        };
+        
+        await setDoc(ref, leaderboardData, { merge: true });
+        console.log('🏆 Leaderboard data updated:', leaderboardData);
+        
+        // Instantly refresh both leaderboards after successful write
         await refreshLeaderboard();
+        await refreshStreakLeaderboard();
     } catch (e) {
         console.error('Error updating public user doc:', e);
     }
@@ -271,15 +1337,27 @@ async function refreshLeaderboard() {
         );
         const snap = await getDocs(q);
         let entries = [];
+        const userMap = new Map(); // Use Map to ensure unique users only
+        
         snap.forEach(docSnap => {
             const d = docSnap.data() || {};
+            const uid = docSnap.id; // Document ID is the user's UID
             const minutesRaw = d.todayFocusMinutes;
             const minutes = typeof minutesRaw === 'number' && isFinite(minutesRaw) ? Math.max(0, minutesRaw) : 0;
-            entries.push({
-                name: d.profileName || 'Floww User',
-                minutes
-            });
+            
+            // Only keep the highest score for each unique user (in case of duplicates)
+            if (!userMap.has(uid) || userMap.get(uid).minutes < minutes) {
+                userMap.set(uid, {
+                    uid: uid,
+                    name: d.profileName || 'Floww User',
+                    minutes: minutes
+                });
+            }
         });
+        
+        // Convert Map to array for sorting
+        entries = Array.from(userMap.values());
+        console.log('🏆 Focus leaderboard entries (unique users):', entries.length);
         // Sort desc by minutes and take top 10
         entries.sort((a, b) => b.minutes - a.minutes);
         entries = entries.slice(0, 10);
@@ -307,18 +1385,492 @@ async function refreshLeaderboard() {
     }
 }
 
+let streakLeaderboardInterval = null;
+async function refreshStreakLeaderboard() {
+    try {
+        const listEl = document.getElementById('streak-leaderboard-list');
+        if (!listEl) return;
+        
+        // Query all users with streak data, no date filter needed for streaks
+        const q = query(
+            collection(db, 'publicUsers'),
+            where('currentStreak', '>', 0)
+        );
+        const snap = await getDocs(q);
+        let entries = [];
+        const userMap = new Map(); // Use Map to ensure unique users only
+        
+        snap.forEach(docSnap => {
+            const d = docSnap.data() || {};
+            const uid = docSnap.id; // Document ID is the user's UID
+            const streak = typeof d.currentStreak === 'number' && isFinite(d.currentStreak) ? Math.max(0, d.currentStreak) : 0;
+            
+            if (streak > 0) {
+                // Only keep the highest streak for each unique user (in case of duplicates)
+                if (!userMap.has(uid) || userMap.get(uid).streak < streak) {
+                    userMap.set(uid, {
+                        uid: uid,
+                        name: d.profileName || 'Floww User',
+                        streak: streak
+                    });
+                }
+            }
+        });
+        
+        // Convert Map to array for sorting
+        entries = Array.from(userMap.values());
+        console.log('🔥 Streak leaderboard entries (unique users):', entries.length);
+        
+        // Sort desc by streak and take top 10
+        entries.sort((a, b) => b.streak - a.streak);
+        entries = entries.slice(0, 10);
+
+        listEl.innerHTML = '';
+        entries.forEach((e, idx) => {
+            const li = document.createElement('li');
+            let medal = '';
+            if (idx === 0) medal = '🥇';
+            else if (idx === 1) medal = '🥈';
+            else if (idx === 2) medal = '🥉';
+            
+            // Add fire emojis for longer streaks
+            let fireEmojis = '🔥';
+            if (e.streak >= 30) fireEmojis = '🔥🔥🔥';
+            else if (e.streak >= 14) fireEmojis = '🔥🔥';
+            
+            li.innerHTML = `<span class="rank">${idx + 1} ${medal}</span><span class="name">${e.name}</span><span class="value">${e.streak} ${fireEmojis}</span>`;
+            listEl.appendChild(li);
+        });
+        
+        // Fill up to 10 with placeholders if needed
+        for (let i = entries.length; i < 10; i++) {
+            const li = document.createElement('li');
+            li.classList.add('placeholder');
+            li.innerHTML = `<span class="rank">${i + 1}</span><span class="name">—</span><span class="value">0 🔥</span>`;
+            listEl.appendChild(li);
+        }
+    } catch (e) {
+        console.error('Failed to refresh streak leaderboard:', e);
+    }
+}
+
 function startLeaderboard() {
     refreshLeaderboard();
+    refreshStreakLeaderboard();
     if (leaderboardInterval) clearInterval(leaderboardInterval);
-    leaderboardInterval = setInterval(refreshLeaderboard, 180000); // every 3 minutes
+    if (streakLeaderboardInterval) clearInterval(streakLeaderboardInterval);
+    
+    // Focus hours leaderboard updates every 3 minutes
+    leaderboardInterval = setInterval(refreshLeaderboard, 180000);
+    
+    // Streak leaderboard updates every hour (less frequent since streaks change daily)
+    streakLeaderboardInterval = setInterval(refreshStreakLeaderboard, 3600000);
 }
 
 function stopLeaderboard() {
     if (leaderboardInterval) clearInterval(leaderboardInterval);
+    if (streakLeaderboardInterval) clearInterval(streakLeaderboardInterval);
     leaderboardInterval = null;
-    const listEl = document.getElementById('leaderboard-list');
-    if (listEl) listEl.innerHTML = '';
+    streakLeaderboardInterval = null;
+    
+    const focusListEl = document.getElementById('leaderboard-list');
+    const streakListEl = document.getElementById('streak-leaderboard-list');
+    if (focusListEl) focusListEl.innerHTML = '';
+    if (streakListEl) streakListEl.innerHTML = '';
 }
+
+function switchLeaderboardTab(boardType) {
+    // Update tab buttons
+    document.querySelectorAll('.leaderboard-tab').forEach(tab => {
+        tab.classList.remove('active');
+        if (tab.dataset.board === boardType) {
+            tab.classList.add('active');
+        }
+    });
+    
+    // Update content visibility
+    document.querySelectorAll('.leaderboard-content').forEach(content => {
+        content.classList.remove('active');
+    });
+    
+    if (boardType === 'focus') {
+        document.getElementById('focus-leaderboard').classList.add('active');
+    } else if (boardType === 'streak') {
+        document.getElementById('streak-leaderboard').classList.add('active');
+    }
+}
+
+// ===================================================================================
+// UNIFIED PRESENCE SYSTEM (Flowwies Live)
+// ===================================================================================
+let presenceSessionId = null;
+let presenceDocRef = null;
+let presenceHeartbeatInterval = null;
+let presenceUnsub = null;
+let lastLiveCount = 0;
+
+// Generate unique session ID
+function generateSessionId() {
+    if (crypto && crypto.randomUUID) return crypto.randomUUID();
+    return 'session_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+}
+
+// Generate unique identifier for presence tracking
+function getPresenceUserId() {
+    if (!isGuestMode && auth.currentUser) {
+        // Authenticated user: use their UID
+        return auth.currentUser.uid;
+    } else {
+        // Guest user: use or generate a persistent browser-specific ID
+        let guestId = null;
+        try {
+            guestId = localStorage.getItem('youfloww_guest_id');
+            if (!guestId) {
+                guestId = 'guest_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+                localStorage.setItem('youfloww_guest_id', guestId);
+            }
+        } catch (error) {
+            console.warn('localStorage not available for guest ID:', error);
+            guestId = 'guest_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+            // Generated new guest ID
+        }
+        return guestId;
+    }
+}
+
+function getIsFocusing() {
+    return !!(isRunning && isWorkSession);
+}
+
+async function startPresence() {
+    try {
+        console.log('Starting presence system...', { 
+            isGuestMode, 
+            hasAuth: !!auth.currentUser,
+            authUid: auth.currentUser?.uid
+        });
+        
+        // Stop any existing presence first
+        await stopPresence();
+        
+        // For guest users or when no signed-in user, skip presence entirely (no auto auth)
+        if (isGuestMode || !auth.currentUser) {
+            console.log('Skipping presence: guest mode or no signed-in user.');
+            return;
+        }
+        
+        // Use the existing signed-in user only
+        const authUser = auth.currentUser;
+        
+        // Generate session ID and create document reference
+        const sessionId = generateSessionId();
+        presenceSessionId = sessionId;
+        presenceDocRef = doc(db, 'presence', sessionId);
+        
+        // Create presence document following your strict field validation
+        const presenceData = {
+            uid: authUser.uid, // Required and must match auth.uid
+            createdAt: serverTimestamp(),
+            lastActive: serverTimestamp(),
+            lastActiveMs: Date.now(), // Required as int
+            isFocusing: getIsFocusing(), // Required as bool
+            userAgent: navigator.userAgent || 'unknown' // Required field
+        };
+        
+        console.log('\ud83d\udcc4 Creating secure presence document:', presenceData);
+        
+        try {
+            await setDoc(presenceDocRef, presenceData);
+            console.log('\u2705 Secure presence document created successfully!');
+            
+            // Verify creation after a moment
+            setTimeout(async () => {
+                try {
+                    const verification = await getDoc(presenceDocRef);
+                    if (verification.exists()) {
+                        console.log('\u2705 Presence document verified:', verification.data());
+                    } else {
+                        console.error('\u274c Presence document missing after creation!');
+                    }
+                } catch (e) {
+                    console.error('\u274c Presence verification failed:', e);
+                }
+            }, 1500);
+            
+        } catch (e) {
+            console.error('\u274c Failed to create secure presence document:', e);
+            console.error('\u274c Error details:', e.message);
+            throw e;
+        }
+        
+        // Store authUser reference for closures
+        const currentAuthUser = authUser;
+        
+        // Start heartbeat system (every 20 seconds)
+        console.log('\ud83d\udc93 Starting secure presence heartbeat...');
+        if (presenceHeartbeatInterval) clearInterval(presenceHeartbeatInterval);
+        presenceHeartbeatInterval = setInterval(async () => {
+            try {
+                if (!presenceDocRef || !currentAuthUser) {
+                    console.warn('\u26a0\ufe0f No presence ref or auth user for heartbeat');
+                    return;
+                }
+                
+                // Update with only the allowed fields per your secure rules
+                const heartbeatData = {
+                    uid: currentAuthUser.uid, // Must include uid and match auth
+                    createdAt: serverTimestamp(), // Keep original creation time
+                    lastActive: serverTimestamp(),
+                    lastActiveMs: Date.now(),
+                    isFocusing: getIsFocusing(),
+                    userAgent: navigator.userAgent || 'unknown'
+                };
+                
+                // Use setDoc with merge to ensure all required fields are present
+                await setDoc(presenceDocRef, heartbeatData, { merge: true });
+                console.log('\ud83d\udc97 Secure heartbeat successful');
+            } catch (e) {
+                console.warn('\ud83d\udc94 Heartbeat failed:', e.message);
+                // Try to recreate presence if heartbeat fails
+                if (e.code === 'not-found' || e.message.includes('permission-denied')) {
+                    console.log('\ud83d\udd04 Presence document missing or denied, recreating...');
+                    setTimeout(() => startPresence(), 2000); // Recreate after delay
+                }
+            }
+        }, 20000); // 20 second intervals
+        
+        // Start live count watcher with user deduplication
+        console.log('\ud83d\udc40 Starting live count watcher with deduplication...');
+        const collRef = collection(db, 'presence');
+        
+        try {
+            presenceUnsub = onSnapshot(collRef, 
+                (snapshot) => {
+                    console.log('\ud83d\udcc8 Processing presence snapshot...');
+                    const now = Date.now();
+                    const activeThreshold = 90000; // 90 seconds (more generous than heartbeat)
+                    
+                    // Use Map to deduplicate by userId (one count per unique user)
+                    const uniqueActiveUsers = new Map();
+                    let totalSessions = 0;
+                    
+                    snapshot.forEach(docSnap => {
+                        totalSessions++;
+                        const data = docSnap.data() || {};
+                        const sessionId = docSnap.id;
+                        const userId = data.uid; // Use uid field as per secure rules
+                        const lastActiveMs = data.lastActiveMs || 0;
+                        const timeSinceActive = now - lastActiveMs;
+                        const isActive = typeof lastActiveMs === 'number' && timeSinceActive <= activeThreshold;
+                        
+                        // Determine if this is a guest based on anonymous auth pattern
+                        const isGuest = userId && userId.length === 28; // Anonymous UIDs are 28 chars
+                        
+                        console.log(`\ud83d\udc64 Session ${sessionId}:`, {
+                            uid: userId,
+                            isGuest: isGuest,
+                            lastActive: new Date(lastActiveMs).toLocaleTimeString(),
+                            timeSinceActive: Math.round(timeSinceActive / 1000) + 's',
+                            isActive: isActive,
+                            userAgent: data.userAgent ? data.userAgent.substring(0, 20) + '...' : 'unknown'
+                        });
+                        
+                        if (isActive && userId) {
+                            // Only count each unique user once (deduplication by uid)
+                            if (!uniqueActiveUsers.has(userId) || 
+                                uniqueActiveUsers.get(userId).lastActiveMs < lastActiveMs) {
+                                uniqueActiveUsers.set(userId, {
+                                    userId: userId,
+                                    sessionId: sessionId,
+                                    isGuest: isGuest,
+                                    lastActiveMs: lastActiveMs,
+                                    profileName: isGuest ? 'Guest User' : 'Floww User',
+                                    timeSinceActive: Math.round(timeSinceActive / 1000)
+                                });
+                            }
+                        }
+                    });
+                    
+                    const uniqueUserCount = uniqueActiveUsers.size;
+                    const activeUsersList = Array.from(uniqueActiveUsers.values());
+                    
+                    console.log(`\ud83d\udcc8 Live presence summary:`);
+                    console.log(`   Total sessions: ${totalSessions}`);
+                    console.log(`   Unique active users: ${uniqueUserCount}`);
+                    console.log(`   Active users:`, activeUsersList.map(u => ({ 
+                        profile: u.profileName, 
+                        type: u.isGuest ? 'guest' : 'user',
+                        lastActive: u.timeSinceActive + 's ago'
+                    })));
+                    
+                    updateLiveCount(uniqueUserCount);
+                }, 
+                (error) => {
+                    console.error('\u274c Presence watcher error:', error);
+                    // Auto-restart after errors
+                    setTimeout(() => {
+                        console.log('\ud83d\udd04 Auto-restarting presence after error...');
+                        startPresence();
+                    }, 3000);
+                }
+            );
+            
+            console.log('\u2705 Live count watcher started with deduplication!');
+        } catch (e) {
+            console.error('\u274c Failed to start live count watcher:', e);
+            throw e;
+        }
+        
+        // Setup cleanup handlers  
+        const handleBeforeUnload = () => {
+            if (presenceDocRef) {
+                // Use sendBeacon for reliable cleanup
+                navigator.sendBeacon && navigator.sendBeacon('/cleanup-presence', JSON.stringify({ sessionId: presenceSessionId }));
+                // Also try immediate cleanup
+                deleteDoc(presenceDocRef).catch(() => {});
+            }
+        };
+        
+        window.addEventListener('beforeunload', handleBeforeUnload);
+        
+        // Handle tab visibility changes
+        document.addEventListener('visibilitychange', async () => {
+            if (!presenceDocRef || !currentAuthUser) return;
+            
+            try {
+                // Update with all required fields per secure rules (no extra fields like tabVisible)
+                const visibilityData = {
+                    uid: currentAuthUser.uid,
+                    createdAt: serverTimestamp(),
+                    lastActive: serverTimestamp(), 
+                    lastActiveMs: Date.now(),
+                    isFocusing: getIsFocusing(),
+                    userAgent: navigator.userAgent || 'unknown'
+                };
+                
+                console.log(`\ud83d\udc41\ufe0f Tab ${document.hidden ? 'hidden' : 'visible'} - updating presence`);
+                await setDoc(presenceDocRef, visibilityData, { merge: true });
+            } catch (e) {
+                console.warn('\ud83d\udc41\ufe0f Visibility update failed:', e.message);
+            }
+        });
+        
+        console.log('\ud83c\udf89 Unified presence system fully initialized!');
+        
+    } catch (error) {
+        console.error('\ud83d\udca5 Presence system failed to start:', error);
+        // Do not attempt any automatic authentication fallbacks. Presence is optional.
+    }
+}
+
+function updateLiveCount(n) {
+    const el = document.getElementById('liveCount');
+    if (!el) {
+        console.warn('liveCount element not found in DOM');
+        return;
+    }
+    
+    console.log(`Updating live count: ${lastLiveCount} -> ${n}`);
+    
+    if (n !== lastLiveCount) {
+        el.textContent = String(n);
+        el.classList.remove('flip');
+        // force reflow for animation restart
+        void el.offsetWidth;
+        el.classList.add('flip');
+        lastLiveCount = n;
+        console.log(`Live count display updated to: ${n}`);
+    } else {
+        console.log('Live count unchanged, no update needed');
+    }
+}
+
+async function stopPresence() {
+    try {
+        console.log('\ud83d\uded1 Stopping presence system and cleaning up...');
+        
+        // Clear heartbeat interval immediately
+        if (presenceHeartbeatInterval) {
+            clearInterval(presenceHeartbeatInterval);
+            presenceHeartbeatInterval = null;
+            console.log('\ud83d\udc94 Heartbeat stopped');
+        }
+        
+        // Unsubscribe from live count watcher
+        if (presenceUnsub) {
+            try { 
+                presenceUnsub(); 
+                console.log('\ud83d\udc40 Live count watcher stopped');
+            } catch (e) {
+                console.warn('\u26a0\ufe0f Error stopping watcher:', e.message);
+            }
+            presenceUnsub = null;
+        }
+        
+        // Priority cleanup: Remove current presence document immediately
+        if (presenceDocRef && presenceSessionId) {
+            try {
+                console.log('\ud83e\uddfc Deleting presence document:', presenceSessionId);
+                await deleteDoc(presenceDocRef);
+                console.log('\u2705 Presence document deleted successfully');
+            } catch (e) {
+                console.warn('\u26a0\ufe0f Failed to delete presence document:', e.message);
+                
+                // Try alternative cleanup approach
+                try {
+                    await setDoc(presenceDocRef, {
+                        deleted: true,
+                        lastActiveMs: 0,
+                        uid: 'deleted',
+                        userAgent: 'cleanup'
+                    });
+                    console.log('\ud83e\uddfc Marked presence document as deleted');
+                } catch (markError) {
+                    console.error('\u274c Even marking as deleted failed:', markError.message);
+                }
+            }
+        }
+        
+        // Additional cleanup: Remove any stale anonymous presence documents
+        if (auth.currentUser && auth.currentUser.isAnonymous) {
+            try {
+                console.log('\ud83e\uddfc Cleaning up anonymous user presence documents...');
+                const collRef = collection(db, 'presence');
+                const staleQuery = query(collRef, where('uid', '==', auth.currentUser.uid));
+                const staleSnap = await getDocs(staleQuery);
+                
+                const deletePromises = [];
+                staleSnap.forEach(doc => {
+                    deletePromises.push(deleteDoc(doc.ref));
+                    console.log('\ud83e\uddfc Queued deletion of stale doc:', doc.id);
+                });
+                
+                if (deletePromises.length > 0) {
+                    await Promise.allSettled(deletePromises);
+                    console.log(`\u2705 Cleaned up ${deletePromises.length} stale presence documents`);
+                }
+            } catch (cleanupError) {
+                console.warn('\u26a0\ufe0f Stale document cleanup failed:', cleanupError.message);
+            }
+        }
+        
+        // Reset all state
+        presenceSessionId = null;
+        presenceDocRef = null;
+        
+        console.log('\u2705 Presence system completely stopped and cleaned');
+    } catch (error) {
+        console.error('\u274c Error in stopPresence:', error);
+        
+        // Emergency cleanup - reset state even if cleanup failed
+        presenceSessionId = null;
+        presenceDocRef = null;
+        presenceHeartbeatInterval = null;
+        presenceUnsub = null;
+    }
+}
+
+// cleanupPresenceOnce function removed - cleanup now handled in stopPresence()
 
 // ===================================================================================
 // GLOBAL STATE & VARIABLES
@@ -375,6 +1927,7 @@ let poseDetectionInterval = null;
 
 // YOUTUBE PLAYER STATE
 let youtubePlayer = null;
+let lastYouTubeVideoId = 'jfKfPfyJRdk'; // Lofi hip hop radio - reliable default
 let isPipDragging = false;
 let pipDragOffset = { x: 0, y: 0 };
 
@@ -412,13 +1965,20 @@ const DOMElements = {
         currentStreak: document.getElementById("currentStreak"),
         bestStreak: document.getElementById("bestStreak"),
         longestSession: document.getElementById("longestSession"),
-        todaySessions: document.getElementById("todaySessions")
+        todaySessions: document.getElementById("todaySessions"),
+        weeklyFocusHours: document.getElementById("weeklyFocusHours"),
+        weeklySessionsCount: document.getElementById("weeklySessionsCount"),
+        avgSessionLength: document.getElementById("avgSessionLength")
     },
     profile: {
         nameDisplay: document.getElementById("profileNameDisplay"),
     },
     streak: {
         count: document.getElementById("streak-count"),
+    },
+    leaderboard: {
+        cta: document.getElementById("leaderboard-cta"),
+        ctaBtn: document.getElementById("leaderboard-cta-btn")
     },
     settings: {
         soundEffects: document.getElementById('sound-effects-select'),
@@ -479,49 +2039,205 @@ const DOMElements = {
 // FIREBASE AUTH & DATA
 // ===================================================================================
 onAuthStateChanged(auth, user => {
+    console.log('\ud83d\udd04 Auth state changed:', { user: !!user, uid: user?.uid, currentGuestMode: isGuestMode, isAnonymous: !!user?.isAnonymous });
+
+    // Never treat anonymous auth as a real sign-in. Enforce guest or sign-out.
+    if (user && user.isAnonymous) {
+        console.warn('Anonymous auth detected; signing out to prevent unintended auto login.');
+        try { signOut(auth); } catch {}
+        return;
+    }
+    
     if (user) {
+        const wasGuestMode = isGuestMode;
         isGuestMode = false;
+        
+        // Clear guest mode persistence
+        saveGuestModeState();
+        
+        console.log('User signed in:', { uid: user.uid, wasGuest: wasGuestMode });
+        
+        // Remove guest mode styling and restrictions immediately
+        document.body.classList.remove('guest-mode');
         DOMElements.appContainer.classList.remove('hidden');
         DOMElements.authModal.classList.remove('visible');
+        
+        // CRITICAL: Use bulletproof restriction removal system
+        if (wasGuestMode) {
+            console.log('🔥 USER SIGNED IN FROM GUEST MODE - REMOVING ALL RESTRICTIONS');
+            removeAllGuestRestrictions();
+        }
+        
+        // Update header immediately to show logout button
+        updateHeaderForGuest();
+        
+        // Force refresh the app state and UI
+        setTimeout(() => {
+            // Re-initialize all app features for the signed-in user
+            initializeAppState();
+            
+            // Force update all sections to ensure they're accessible
+            const allSections = document.querySelectorAll('section');
+            allSections.forEach(section => {
+                section.style.pointerEvents = '';
+                section.style.opacity = '';
+            });
+            
+            // Update any remaining UI elements
+            updateLeaderboardCTA();
+            
+            console.log('App state refreshed for signed-in user');
+        }, 100);
+        
         userDataRef = doc(db, "users", user.uid);
         loadUserData();
         startLeaderboard();
-    } else if (!isGuestMode) {
-        DOMElements.appContainer.classList.add('hidden');
-        DOMElements.authModal.classList.add('visible');
-        if (timerInterval) clearInterval(timerInterval);
+        updateLeaderboardCTA();
+        // Start presence system for logged-in users
+        startPresence();
+        
+    } else {
+        // User signed out - reset everything and prepare for guest or new login
+        console.log('\ud83d\udeaa User signed out - resetting application state');
+        
+        // Force stop all systems immediately
+        if (timerInterval) {
+            clearInterval(timerInterval);
+            timerInterval = null;
+        }
         isRunning = false;
+        
+        // Stop all services
         stopLeaderboard();
+        stopPresence();
+        
+        // Reset application state completely
+        currentUserData = getDefaultUserData();
+        userDataRef = null;
+        
+        // If not transitioning to guest mode, show auth modal
+        if (!isGuestMode) {
+            console.log('\ud83d\udd10 Showing auth modal for re-authentication');
+            DOMElements.appContainer.classList.add('hidden');
+            DOMElements.authModal.classList.add('visible');
+        } else {
+            console.log('\ud83d\udc64 Staying in guest mode after logout');
+            // Keep app container visible for guest mode
+            DOMElements.appContainer.classList.remove('hidden');
+            DOMElements.authModal.classList.remove('visible');
+            
+            // CRITICAL: Reapply guest restrictions after logout with delay
+            console.log('\ud83d\udd12 Reapplying guest restrictions after logout...');
+            setTimeout(() => {
+                applyGuestRestrictions();
+                console.log('\u2705 Guest restrictions reapplied after logout');
+            }, 200);
+        }
+        
+        // Update UI elements
+        updateLeaderboardCTA();
+        updateHeaderForGuest();
+        
+        console.log('\u2705 Application state reset complete');
     }
 });
 
 function saveUserData() {
+    // Guest mode: Only save to localStorage, never to Firestore
     if (isGuestMode) {
-        localStorage.setItem('youfloww_guest', JSON.stringify(currentUserData));
-    } else if (userDataRef) {
+        console.log('💾 Saving guest data to localStorage only');
+        
+        // Prune weekly maps to last 7 days for memory efficiency
+        try { pruneWeeklyData(); } catch {}
+        
+        // For guests, save ALL data to localStorage including streaks
+        // but never save to Firestore to preserve storage
+        const guestData = {
+            ...currentUserData,
+            // Keep streak data for guests (they should see their progress)
+            streakCount: currentUserData.streakCount || 0,
+            bestStreak: currentUserData.bestStreak || 0,
+            lastStreakDate: currentUserData.lastStreakDate || null,
+            // Keep basic stats for UI display but don't sync to leaderboards
+            totalFocusMinutes: currentUserData.totalFocusMinutes || 0,
+            totalFocusSeconds: currentUserData.totalFocusSeconds || 0,
+            totalSessions: currentUserData.totalSessions || 0,
+            longestSession: currentUserData.longestSession || 0,
+            todaySessions: currentUserData.todaySessions || 0,
+            lastSessionDate: currentUserData.lastSessionDate || null,
+            // Keep todos and settings
+            todos: currentUserData.todos || [],
+            settings: currentUserData.settings || {},
+            theme: currentUserData.theme || { backgroundPath: null, youtubeVideoId: "6KL2QZ91kAM" },
+            // Keep minimal weekly data for UI (but not for leaderboards)
+            weeklyFocus: currentUserData.weeklyFocus || {},
+            weeklyFocusSeconds: currentUserData.weeklyFocusSeconds || {},
+            weeklySessions: currentUserData.weeklySessions || {},
+            // Mark as guest data
+            isGuestData: true,
+            lastSaved: Date.now()
+        };
+        
+        localStorage.setItem('youfloww_guest', JSON.stringify(guestData));
+        console.log('💾 Guest data saved to localStorage only:', { 
+            streak: guestData.streakCount, 
+            sessions: guestData.totalSessions,
+            todos: guestData.todos.length,
+            profileName: guestData.profileName,
+            totalFocusMinutes: guestData.totalFocusMinutes
+        });
+        console.log('🚫 Guest excluded from Firestore and leaderboards - maintaining data privacy');
+        return; // Don't save to Firestore for guests
+    }
+    
+    // Regular user: Save to Firestore
+    if (userDataRef) {
+        // Prune weekly maps to last 7 days for memory efficiency before saving
+        try { pruneWeeklyData(); } catch {}
+
+        // Validate and clean data before saving
+        currentUserData = validateUserData(currentUserData);
+        
+        // Run suspicious activity detection (logs warnings but doesn't block)
+        detectSuspiciousActivity(currentUserData);
+        
         setDoc(userDataRef, currentUserData, { merge: true }).catch(error => console.error("Error saving user data: ", error));
     }
 }
 function loadUserData() {
     if (isGuestMode) {
-        currentUserData = loadGuestData() || getDefaultUserData();
+        const rawData = loadGuestData() || getDefaultUserData();
+        currentUserData = validateUserData(rawData);
+        // Initialize streak tracking
+        initializeStreakTracking(currentUserData);
         initializeAppState();
     } else if (userDataRef) {
         getDoc(userDataRef).then(docSnap => {
             if (docSnap.exists()) {
-                currentUserData = docSnap.data();
-                // Initialize missing properties for backward compatibility
-                if (currentUserData.bestStreak === undefined) currentUserData.bestStreak = 0;
-                if (currentUserData.longestSession === undefined) currentUserData.longestSession = 0;
-                if (currentUserData.todaySessions === undefined) currentUserData.todaySessions = 0;
+                // Merge with defaults to ensure required keys exist
+                const rawData = { ...getDefaultUserData(), ...docSnap.data() };
+                currentUserData = validateUserData(rawData);
+            } else {
+                // New account: start clean for this user, not with prior user's data
+                currentUserData = validateUserData(getDefaultUserData());
+                // Add account creation timestamp for validation purposes
+                currentUserData.createdAt = Date.now();
+                setDoc(userDataRef, currentUserData).catch(e => console.error('Failed to init user doc:', e));
             }
+            // Initialize streak tracking
+            initializeStreakTracking(currentUserData);
             initializeAppState();
             updatePublicUserDoc();
         });
     }
 }
 function loadGuestData() {
-    try { return JSON.parse(localStorage.getItem('youfloww_guest')); } catch { return null; }
+    try {
+        const rawData = JSON.parse(localStorage.getItem('youfloww_guest'));
+        return rawData ? validateUserData(rawData) : null;
+    } catch {
+        return null;
+    }
 }
 
 // ===================================================================================
@@ -545,9 +2261,15 @@ function updateUIState() {
     DOMElements.statusDisplay.classList.toggle('glow-work', isRunning && isWorkSession);
     DOMElements.statusDisplay.classList.toggle('glow-break', isRunning && !isWorkSession);
 
+    // Robustly toggle main play/pause icons (class + inline style fallback)
     DOMElements.playIcon.classList.toggle('hidden', isRunning);
     DOMElements.pauseIcon.classList.toggle('hidden', !isRunning);
+    DOMElements.playIcon.style.display = isRunning ? 'none' : 'block';
+    DOMElements.pauseIcon.style.display = isRunning ? 'block' : 'none';
     DOMElements.playPauseBtn.setAttribute('aria-label', isRunning ? 'Pause Timer' : 'Start Timer');
+    // Also reflect paused state on the button (for accessibility/themes)
+    DOMElements.playPauseBtn.classList.toggle('paused', !isRunning);
+
     DOMElements.resetBtn.disabled = isRunning;
     DOMElements.endSessionBtn.disabled = !isRunning;
     DOMElements.focusMode.playPauseBtn.classList.toggle('paused', !isRunning);
@@ -567,6 +2289,20 @@ function playRandomSound(type) {
 function startTimer(isResume = false) {
     if (isRunning) return;
     isRunning = true;
+    // Update presence focusing status immediately (secure rules compliant)
+    try { 
+        if (presenceDocRef && auth.currentUser) {
+            const focusUpdate = {
+                uid: auth.currentUser.uid,
+                createdAt: serverTimestamp(),
+                lastActive: serverTimestamp(), 
+                lastActiveMs: Date.now(),
+                isFocusing: getIsFocusing(),
+                userAgent: navigator.userAgent || 'unknown'
+            };
+            setDoc(presenceDocRef, focusUpdate, { merge: true });
+        }
+    } catch (e) { console.warn('Focus presence update failed:', e.message); }
     enableLeaveWarning();
     if (isWorkSession) {
         if (isResume) {
@@ -605,12 +2341,26 @@ function startTimer(isResume = false) {
     }
 }
 
-function pauseTimer(isAuto = false) {
+function pauseTimer(userInitiated = true) {
+    // Update presence focusing status immediately when pausing (secure rules compliant)
+    try { 
+        if (presenceDocRef && auth.currentUser) {
+            const pauseUpdate = {
+                uid: auth.currentUser.uid,
+                createdAt: serverTimestamp(),
+                lastActive: serverTimestamp(), 
+                lastActiveMs: Date.now(),
+                isFocusing: false,
+                userAgent: navigator.userAgent || 'unknown'
+            };
+            setDoc(presenceDocRef, pauseUpdate, { merge: true });
+        }
+    } catch (e) { console.warn('Pause presence update failed:', e.message); }
     if (!isRunning) return;
     clearInterval(timerInterval);
     isRunning = false;
     disableLeaveWarning();
-    if (!isAuto) {
+    if (userInitiated) {
         pauseWasManual = true;
         DOMElements.sounds.pauseAlert.play();
         stopFaceDetection();
@@ -634,28 +2384,69 @@ function resetTimer() {
     sessionStartTime = null;
     totalAwayTime = 0;
     updateTimerDisplay();
-updateUIState();
-updateFocusedTaskIndicator();
+    updateUIState();
+    updateFocusedTaskIndicator();
+    // Re-render todos so their controls are re-enabled and focus state is correct
+    loadTodos();
 }
 
 function endSession() {
-    const sessionSeconds = Math.max(0, Math.round(workDuration - timeLeft));
-    handleEndOfWorkSession(sessionSeconds, false);
-    // Only play bad meme on early end of a WORK session
-    if (isWorkSession) playRandomSound('bad');
-    showSessionReview();
-    resetTimer();
+    // Presence focusing off at end (secure rules compliant)
+    try { 
+        if (presenceDocRef && auth.currentUser) {
+            const endUpdate = {
+                uid: auth.currentUser.uid,
+                createdAt: serverTimestamp(),
+                lastActive: serverTimestamp(), 
+                lastActiveMs: Date.now(),
+                isFocusing: false,
+                userAgent: navigator.userAgent || 'unknown'
+            };
+            setDoc(presenceDocRef, endUpdate, { merge: true });
+        }
+    } catch (e) { console.warn('End session presence update failed:', e.message); }
+
+    if (isWorkSession) {
+        // Manual end of a WORK session → log stats and show review
+        let sessionSeconds = Math.max(0, Math.round(workDuration - timeLeft));
+        // Validate session before processing
+        sessionSeconds = validateSessionData(sessionSeconds, sessionStartTime);
+        handleEndOfWorkSession(sessionSeconds, false);
+        // Only play bad meme on early end of a WORK session
+        playRandomSound('bad');
+        // Show review for work sessions only
+        showSessionReview();
+        resetTimer();
+    } else {
+        // Manual end of a BREAK → do NOT record stats or play memes
+        clearInterval(timerInterval);
+        isRunning = false;
+        disableLeaveWarning();
+        stopFaceDetection();
+        stopPoseDetection();
+        // Switch back to work
+        isWorkSession = true;
+        sessionStartTime = null;
+        totalAwayTime = 0;
+        const remainingSec = getFocusedTaskRemainingSeconds();
+        timeLeft = (remainingSec && remainingSec > 0) ? remainingSec : workDuration;
+        updateTimerDisplay();
+        updateUIState();
+    }
 }
 
 function handleSessionCompletion() {
     if (isWorkSession) {
         // Work session finished
-        const sessionSeconds = Math.max(0, Math.round(workDuration - timeLeft));
+        let sessionSeconds = Math.max(0, Math.round(workDuration - timeLeft));
+        // Validate session before processing
+        sessionSeconds = validateSessionData(sessionSeconds, sessionStartTime);
         handleEndOfWorkSession(sessionSeconds, true);
         // Only play good meme for work completion
         playRandomSound('good');
         showCompletionPopup();
-        if (isAccountabilityOn) showSessionReview();
+        // Always show session review after an auto-completed work session
+        showSessionReview();
         sessionCount++;
         isWorkSession = false;
         timeLeft = (sessionCount % 4 === 0) ? longBreakDuration : shortBreakDuration;
@@ -687,6 +2478,16 @@ function handleEndOfWorkSession(sessionSeconds, sessionCompleted) {
     stopPoseDetection();
     stopVideo();
 
+    // Validate session data before processing
+    const validatedSessionSeconds = validateSessionData(sessionSeconds, sessionStartTime);
+    if (validatedSessionSeconds !== sessionSeconds) {
+        console.warn('Session validation: Adjusted session duration', {
+            original: sessionSeconds,
+            validated: validatedSessionSeconds
+        });
+    }
+    sessionSeconds = validatedSessionSeconds;
+
     // If a task is focused, attribute this session's time (in seconds) to it as well
     if (activeTaskIndex !== null && currentUserData.todos && currentUserData.todos[activeTaskIndex] && !currentUserData.todos[activeTaskIndex].completed) {
         const t = currentUserData.todos[activeTaskIndex];
@@ -696,20 +2497,47 @@ function handleEndOfWorkSession(sessionSeconds, sessionCompleted) {
         const estSec = (Number.isFinite(t.estimateMinutes) ? t.estimateMinutes : 0) * 60;
         if (estSec > 0 && t.loggedSeconds >= estSec) {
             t.loggedSeconds = estSec; // cap to estimate
-            t.completed = true;
+            if (!t.completed) {
+                t.completed = true;
+                // Increment weekly completion for canonical tasks on auto-complete
+                const today = getLocalDateKey();
+                if (t.canonicalId) {
+                    if (!currentUserData.weeklyCategoryCompletionsByDate) currentUserData.weeklyCategoryCompletionsByDate = {};
+                    if (!currentUserData.weeklyCategoryCompletionsByDate[today]) currentUserData.weeklyCategoryCompletionsByDate[today] = {};
+                    const cid = String(t.canonicalId);
+                    currentUserData.weeklyCategoryCompletionsByDate[today][cid] = (currentUserData.weeklyCategoryCompletionsByDate[today][cid] || 0) + 1;
+                }
+            }
+            // Clear focus when task is completed
+            activeTaskIndex = null;
             // Celebrate auto-complete just like manual completion
             try { playCompleteSound(); } catch {}
             try { showConfetti(); } catch {}
         }
-        // Clear focus after ending a session
-        activeTaskIndex = null;
-        // Persist and refresh UI/progress
+        
+        // Persist and refresh UI/progress for task logging updates
         saveUserData();
         loadTodos();
         updateFocusedTaskIndicator();
     }
 
-const secondsFocused = Math.max(0, Math.round(sessionSeconds));
+    // New behavior: when a session is manually ended (not auto-completed),
+    // clear the focused task and restore default timer settings for the next session.
+    if (!sessionCompleted) {
+        activeTaskIndex = null;
+        // Restore defaults immediately to avoid showing leftover remaining time
+        if (typeof baseWorkDuration === 'number' && baseWorkDuration > 0) {
+            workDuration = baseWorkDuration;
+            if (isWorkSession) {
+                timeLeft = workDuration;
+                updateTimerDisplay();
+            }
+        }
+        updateFocusedTaskIndicator();
+        saveUserData();
+    }
+
+    const secondsFocused = Math.max(0, Math.round(sessionSeconds));
     const minutesFocused = Math.floor(secondsFocused / 60);
     if (secondsFocused > 0) {
         currentUserData.totalFocusSeconds = (currentUserData.totalFocusSeconds || 0) + secondsFocused;
@@ -717,7 +2545,7 @@ const secondsFocused = Math.max(0, Math.round(sessionSeconds));
         currentUserData.totalSessions = (currentUserData.totalSessions || 0) + 1;
         
         // Update today's sessions count
-        const today = new Date().toISOString().slice(0, 10);
+        const today = getLocalDateKey();
         if (!currentUserData.weeklyFocusSeconds) currentUserData.weeklyFocusSeconds = {};
         currentUserData.weeklyFocusSeconds[today] = (currentUserData.weeklyFocusSeconds[today] || 0) + secondsFocused;
         if (!currentUserData.weeklyFocus) currentUserData.weeklyFocus = {};
@@ -728,6 +2556,42 @@ const secondsFocused = Math.max(0, Math.round(sessionSeconds));
             currentUserData.lastSessionDate = today;
         } else {
             currentUserData.todaySessions = (currentUserData.todaySessions || 0) + 1;
+        }
+        // Track weekly sessions by day for 7d stats
+        if (!currentUserData.weeklySessions) currentUserData.weeklySessions = {};
+        currentUserData.weeklySessions[today] = (currentUserData.weeklySessions[today] || 0) + 1;
+
+        // Track completion vs early end for discipline
+        if (!currentUserData.weeklyCompletedSessions) currentUserData.weeklyCompletedSessions = {};
+        if (!currentUserData.weeklyEarlyEndedSessions) currentUserData.weeklyEarlyEndedSessions = {};
+        if (sessionCompleted) {
+            currentUserData.weeklyCompletedSessions[today] = (currentUserData.weeklyCompletedSessions[today] || 0) + 1;
+        } else {
+            currentUserData.weeklyEarlyEndedSessions[today] = (currentUserData.weeklyEarlyEndedSessions[today] || 0) + 1;
+        }
+
+        // Attribute time to task vs anonymous (7d rolling, per-day buckets)
+    if (!currentUserData.weeklyTaskSecondsByDate) currentUserData.weeklyTaskSecondsByDate = {};
+        if (!currentUserData.weeklyTaskSecondsByDate[today]) currentUserData.weeklyTaskSecondsByDate[today] = {};
+        if (!currentUserData.weeklyCategorySecondsByDate) currentUserData.weeklyCategorySecondsByDate = {};
+        if (!currentUserData.weeklyCategorySecondsByDate[today]) currentUserData.weeklyCategorySecondsByDate[today] = {};
+        if (activeTaskIndex !== null && currentUserData.todos && currentUserData.todos[activeTaskIndex] && !currentUserData.todos[activeTaskIndex].completed) {
+            const t = currentUserData.todos[activeTaskIndex];
+            if (t.canonicalId) {
+                const cid = String(t.canonicalId);
+                currentUserData.weeklyCategorySecondsByDate[today][cid] = (currentUserData.weeklyCategorySecondsByDate[today][cid] || 0) + secondsFocused;
+            } else {
+                // Treat focused sessions on non-regular (free-text) tasks as anonymous
+                if (!currentUserData.weeklyAnonymousSeconds) currentUserData.weeklyAnonymousSeconds = {};
+                if (!currentUserData.weeklyAnonymousSessions) currentUserData.weeklyAnonymousSessions = {};
+                currentUserData.weeklyAnonymousSeconds[today] = (currentUserData.weeklyAnonymousSeconds[today] || 0) + secondsFocused;
+                currentUserData.weeklyAnonymousSessions[today] = (currentUserData.weeklyAnonymousSessions[today] || 0) + 1;
+            }
+        } else {
+            if (!currentUserData.weeklyAnonymousSeconds) currentUserData.weeklyAnonymousSeconds = {};
+            if (!currentUserData.weeklyAnonymousSessions) currentUserData.weeklyAnonymousSessions = {};
+            currentUserData.weeklyAnonymousSeconds[today] = (currentUserData.weeklyAnonymousSeconds[today] || 0) + secondsFocused;
+            currentUserData.weeklyAnonymousSessions[today] = (currentUserData.weeklyAnonymousSessions[today] || 0) + 1;
         }
         
         // Update longest session (in minutes)
@@ -744,43 +2608,81 @@ const secondsFocused = Math.max(0, Math.round(sessionSeconds));
             showStreakAnimation('reset', 0);
         }
     }
+    // Trigger achievement checks based on updated stats
+    try {
+        if (typeof achievementSystem !== 'undefined' && achievementSystem && typeof achievementSystem.checkAchievements === 'function') {
+            const userStatsForAchievements = {
+                totalSessions: currentUserData.totalSessions || 0,
+                currentStreak: currentUserData.streakCount || 0,
+                totalFocusMinutes: currentUserData.totalFocusMinutes || 0,
+                longestSession: currentUserData.longestSession || 0,
+                maxSessionsPerDay: currentUserData.todaySessions || 0,
+                earlyMorningSessions: 0,
+                lateNightSessions: 0,
+                consecutiveWeekends: 0,
+                uniqueTasks: Array.isArray(currentUserData.regularTasks) ? currentUserData.regularTasks.length : 0,
+                perfectSessions: 0
+            };
+            achievementSystem.checkAchievements(userStatsForAchievements);
+        }
+    } catch (e) { console.warn('Achievement check failed:', e); }
     // Note: Sounds are handled at call sites (natural completion -> good, early end -> bad)
     saveUserData();
     // Update public projection used by leaderboard
     updatePublicUserDoc();
 }
 
-// Update streak logic
+// Update streak logic - only called when a work session is completed (both full completion and early end)
 function updateStreak() {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = getLocalDateKey();
     const prevCount = currentUserData.streakCount || 0;
     const lastStreakDate = currentUserData.lastStreakDate;
     let change = 'none';
 
+    console.log('🔥 Updating streak:', { today, lastStreakDate, prevCount, isGuest: isGuestMode });
+
+    // Check if user already completed a session today
+    if (lastStreakDate === today) {
+        console.log('⚡ Session already completed today, no streak change');
+        return { change: 'none', newCount: currentUserData.streakCount, prevCount };
+    }
+
     if (!lastStreakDate) {
+        // First ever session
         currentUserData.streakCount = 1;
         currentUserData.lastStreakDate = today;
         change = 'inc';
+        console.log('🌟 First session streak started!');
     } else {
-        const lastDate = new Date(lastStreakDate);
-        const currentDate = new Date(today);
-        const diffTime = Math.abs(currentDate - lastDate);
-        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+        const diffDays = diffLocalDateKeysDays(lastStreakDate, today);
         if (diffDays === 1) {
+            // Consecutive day - increase streak
             currentUserData.streakCount = (currentUserData.streakCount || 0) + 1;
             currentUserData.lastStreakDate = today;
             change = 'inc';
+            console.log(`📈 Streak increased to ${currentUserData.streakCount}`);
         } else if (diffDays > 1) {
-            currentUserData.streakCount = 1; // reset to 1 since a session completed today
+            // Missed days - reset to 1 since a session completed today after a gap
+            const oldStreak = currentUserData.streakCount;
+            currentUserData.streakCount = 1;
             currentUserData.lastStreakDate = today;
             change = 'reset';
+            console.log(`💔 Streak reset from ${oldStreak} to 1 (missed ${diffDays - 1} days)`);
         }
-        // If same day, do nothing
+        // If same day (diffDays === 0), do nothing - already handled above
     }
-    if (currentUserData.streakCount > currentUserData.bestStreak) {
+    
+    // Update best streak
+    if (currentUserData.streakCount > (currentUserData.bestStreak || 0)) {
         currentUserData.bestStreak = currentUserData.streakCount;
+        console.log(`🏆 New best streak: ${currentUserData.bestStreak}`);
     }
-    DOMElements.streak.count.textContent = currentUserData.streakCount || 0;
+    
+    // Update UI
+    if (DOMElements.streak && DOMElements.streak.count) {
+        DOMElements.streak.count.textContent = currentUserData.streakCount || 0;
+    }
+    
     return { change, newCount: currentUserData.streakCount, prevCount };
 }
 
@@ -935,7 +2837,7 @@ function hideFaceStatusPrompt() {
 // ===================================================================================
 function initYoutubePlayer() {
     // Default video for YouTube player
-    const defaultVideoId = 'gUbNlN_SqpE';
+    const defaultVideoId = 'jfKfPfyJRdk'; // Lofi hip hop radio - reliable default
     // Load YouTube IFrame API
     if (typeof YT !== 'undefined' && YT.Player) {
         createYoutubePlayer(defaultVideoId);
@@ -949,17 +2851,21 @@ function initYoutubePlayer() {
     setupPipPlayer();
 }
 
-function createYoutubePlayer(playlistId) {
+function createYoutubePlayer(videoId) {
+    // Remember last video ID
+    lastYouTubeVideoId = videoId || lastYouTubeVideoId || 'jfKfPfyJRdk';
     youtubePlayer = new YT.Player('player', {
         height: '100%',
         width: '100%',
-        videoId: playlistId,
+        videoId: lastYouTubeVideoId,
         playerVars: {
-            'autoplay': 0,
+            'autoplay': 1, // Enable autoplay
             'controls': 1,
             'rel': 0,
             'modestbranding': 1,
-            'playsinline': 1
+            'playsinline': 1,
+            'mute': 1, // Start muted to comply with browser autoplay policies
+            'loop': 1 // Loop the video for continuous playback
         },
         events: {
             'onReady': onPlayerReady,
@@ -969,29 +2875,132 @@ function createYoutubePlayer(playlistId) {
 }
 
 function onPlayerReady(event) {
-    console.log("YouTube player ready");
+    // YouTube player ready - ensure it starts playing
+    try {
+        if (youtubePlayer && typeof youtubePlayer.playVideo === 'function') {
+            youtubePlayer.playVideo();
+            // Show mute indicator since video starts muted
+            showMuteIndicator();
+        }
+    } catch (error) {
+        console.warn('Failed to autoplay video:', error);
+    }
+}
+
+// Function to unmute video when user interacts
+function unmuteVideo() {
+    try {
+        if (youtubePlayer && typeof youtubePlayer.unMute === 'function') {
+            youtubePlayer.unMute();
+            hideMuteIndicator();
+        }
+    } catch (error) {
+        console.warn('Failed to unmute video:', error);
+    }
+}
+
+// Show mute indicator
+function showMuteIndicator() {
+    const indicator = document.getElementById('mute-indicator');
+    if (indicator) {
+        indicator.classList.remove('hidden');
+    }
+}
+
+// Hide mute indicator
+function hideMuteIndicator() {
+    const indicator = document.getElementById('mute-indicator');
+    if (indicator) {
+        indicator.classList.add('hidden');
+    }
 }
 
 function onPlayerStateChange(event) {
     // Handle player state changes if needed
 }
 
+
 function setupPipPlayer() {
-    // Toggle PiP player visibility
+    // Toggle PiP player visibility (robust: always show, create player if missing)
     document.getElementById('pipYoutubeBtn').addEventListener('click', () => {
-        DOMElements.pipPlayer.container.classList.toggle('hidden');
-        if (!DOMElements.pipPlayer.container.classList.contains('hidden') && youtubePlayer) {
-            youtubePlayer.playVideo();
-        } else if (youtubePlayer) {
-            youtubePlayer.pauseVideo();
+        const container = DOMElements.pipPlayer.container;
+        if (!container) return;
+
+        const willShow = container.classList.contains('hidden');
+        container.classList.toggle('hidden');
+
+        if (willShow) {
+            // We are showing the player
+            try { hideBackgroundAudioIndicator(); } catch {}
+
+            // Ensure a player exists; if not, create it and then start playback
+            const ensureAndPlay = () => {
+                try {
+                    if (youtubePlayer && typeof youtubePlayer.playVideo === 'function') {
+                        youtubePlayer.playVideo();
+                        // After attempting play, verify and re-cue if not actually playing
+                        setTimeout(() => {
+                            try {
+                                const state = (typeof youtubePlayer.getPlayerState === 'function') ? youtubePlayer.getPlayerState() : null;
+                                // States: -1 unstarted, 0 ended, 2 paused, 5 cued
+                                if (state !== 1) {
+                                    const data = (typeof youtubePlayer.getVideoData === 'function') ? youtubePlayer.getVideoData() : null;
+                                    const currentId = (data && data.video_id) ? data.video_id : null;
+                                    const vid = currentId || lastYouTubeVideoId || 'jfKfPfyJRdk';
+                                    if (typeof youtubePlayer.loadVideoById === 'function') {
+                                        youtubePlayer.loadVideoById(vid);
+                                        if (typeof youtubePlayer.playVideo === 'function') youtubePlayer.playVideo();
+                                    }
+                                }
+                            } catch {}
+                        }, 250);
+                        return;
+                    }
+                } catch {}
+            };
+
+            // If player not ready yet, attempt to create it
+            if (!youtubePlayer || typeof youtubePlayer.playVideo !== 'function') {
+                try {
+                    const defaultVideoId = 'jfKfPfyJRdk';
+                    if (typeof YT !== 'undefined' && YT.Player) {
+                        createYoutubePlayer(defaultVideoId);
+                        // try to play shortly after creation
+                        setTimeout(ensureAndPlay, 400);
+                    } else {
+                        // If API not available yet, set up the callback and try again
+                        window.onYouTubeIframeAPIReady = function() {
+                            createYoutubePlayer(defaultVideoId);
+                            setTimeout(ensureAndPlay, 400);
+                        };
+                    }
+                } catch {
+                    // As a last resort, just show the container; video will appear once API is ready
+                }
+            } else {
+                ensureAndPlay();
+            }
+        } else {
+            // Hiding via button: keep audio playing and show tray controls
+            try {
+                if (youtubePlayer && typeof youtubePlayer.playVideo === 'function') {
+                    youtubePlayer.playVideo();
+                }
+            } catch {}
+            try { showBackgroundAudioIndicator(); } catch {}
         }
     });
     
-    // Close PiP player
+    // Close PiP player: hide window but keep audio playing, offer tray controls
     DOMElements.pipPlayer.closeBtn.addEventListener('click', () => {
-        DOMElements.pipPlayer.container.classList.add('hidden');
-        if (youtubePlayer) {
-            youtubePlayer.pauseVideo();
+        try {
+            DOMElements.pipPlayer.container.classList.add('hidden');
+            if (youtubePlayer && typeof youtubePlayer.playVideo === 'function') {
+                youtubePlayer.playVideo(); // ensure audio keeps running
+            }
+            showBackgroundAudioIndicator();
+        } catch (e) {
+            console.warn('Failed to background video player on close:', e);
         }
     });
     
@@ -1000,6 +3009,7 @@ function setupPipPlayer() {
         const url = DOMElements.pipPlayer.youtubeInput.value;
         const videoId = getYoutubeVideoId(url);
         if (videoId && youtubePlayer) {
+            lastYouTubeVideoId = videoId;
             youtubePlayer.loadVideoById(videoId);
             DOMElements.pipPlayer.youtubeInput.value = '';
         } else if (url) {
@@ -1016,6 +3026,20 @@ function setupPipPlayer() {
     DOMElements.pipPlayer.resizeHandle.addEventListener('mousedown', startResize);
     document.addEventListener('mouseup', stopResize);
     document.addEventListener('mousemove', resize);
+    
+    // Add click handler to unmute video when user interacts
+    DOMElements.pipPlayer.container.addEventListener('click', () => {
+        unmuteVideo();
+    });
+    
+    // Add click handler to mute indicator
+    const muteIndicator = document.getElementById('mute-indicator');
+    if (muteIndicator) {
+        muteIndicator.addEventListener('click', (e) => {
+            e.stopPropagation();
+            unmuteVideo();
+        });
+    }
 }
 
 function startDrag(e) {
@@ -1093,14 +3117,38 @@ async function initializeAppState() {
     initTimetable();
     initMacDock();
     initYoutubePlayer();
+    // Regular tasks UI
+    renderRegularTasksList();
+    populateRegularTaskSelect();
 
-    // If no theme set, default to Chill background video
+    // If no theme set, default to Nature Walk background video
     if (!currentUserData.theme || (!currentUserData.theme.backgroundPath && !currentUserData.theme.youtubeVideoId)) {
-        applyTheme('youtube', 'ZHMxuoUaWxM'); // Chill
+        console.log('\ud83c\udf3f No theme set, applying default Nature Walk theme...');
+        applyTheme('youtube', '6KL2QZ91kAM'); // Nature Walk
+        console.log('\u2705 Default Nature Walk theme applied successfully');
     }
     
     // Update streak display
     DOMElements.streak.count.textContent = currentUserData.streakCount || 0;
+
+    // Ensure daily rollovers on load and start day boundary watcher
+    ensureDailyRollovers();
+    startDayBoundaryWatcher();
+
+    // On initial load, if Sunday and not shown yet, show weekly report
+    try { maybeShowWeeklyReportPopup(); } catch {}
+
+    // Start live presence once app UI is ready
+    try { startPresence(); } catch (e) { console.warn('Presence init failed', e); }
+
+    // Start leaderboards for both authenticated and guest users so they are never blank
+    try { startLeaderboard(); } catch (e) { console.warn('Leaderboard init failed', e); }
+
+    // Show or hide the guest CTA based on auth state
+    updateLeaderboardCTA();
+
+    // Refresh achievements new indicator on load
+    try { if (typeof achievementSystem !== 'undefined' && achievementSystem.updateNewIndicator) achievementSystem.updateNewIndicator(); } catch {}
 }
 
 function loadSettingsFromData() {
@@ -1163,8 +3211,13 @@ function openStats() {
     DOMElements.modals.stats.classList.add('visible'); 
     renderCharts(); 
     updateStatsDisplay(); 
+    try { renderWeeklyReport(); } catch {}
 }
 function closeStats() { DOMElements.modals.stats.classList.remove('visible'); }
+function openBmcModal() { const m = document.getElementById('bmcModal'); if (m) m.classList.add('visible'); }
+function closeBmcModal() { const m = document.getElementById('bmcModal'); if (m) m.classList.remove('visible'); }
+function openSupportQRModal() { const m = document.getElementById('supportQRModal'); if (m) m.classList.add('visible'); }
+function closeSupportQRModal() { const m = document.getElementById('supportQRModal'); if (m) m.classList.remove('visible'); }
 function updateStatsDisplay() {
     const totalSec = (typeof currentUserData.totalFocusSeconds === 'number' ? currentUserData.totalFocusSeconds : (currentUserData.totalFocusMinutes || 0) * 60);
     const hours = Math.floor(totalSec / 3600);
@@ -1172,6 +3225,31 @@ function updateStatsDisplay() {
     DOMElements.modals.totalFocusTime.textContent = `${hours}h ${minutes}m`;
     DOMElements.modals.totalSessionsCount.textContent = currentUserData.totalSessions || 0;
     DOMElements.modals.currentStreak.textContent = `${currentUserData.streakCount || 0} days`;
+
+    // Weekly totals (7d) from weeklyFocusSeconds and weeklySessions
+    const wk = currentUserData.weeklyFocusSeconds || {};
+    const ws = currentUserData.weeklySessions || {};
+    const keys = [];
+    const today = getLocalDateKey();
+    const baseDate = dateKeyToLocalDate(today);
+    for (let i = 6; i >= 0; i--) {
+        const d = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate() - i);
+        keys.push(getLocalDateKey(d));
+    }
+    let weeklySec = 0;
+    let weeklySessions = 0;
+    keys.forEach(k => {
+        weeklySec += Math.max(0, wk[k] || 0);
+        weeklySessions += Math.max(0, ws[k] || 0);
+    });
+    const weeklyMinutes = Math.floor(weeklySec / 60);
+    if (DOMElements.modals.weeklyFocusHours) DOMElements.modals.weeklyFocusHours.textContent = formatMinutesPretty(weeklyMinutes);
+    if (DOMElements.modals.weeklySessionsCount) DOMElements.modals.weeklySessionsCount.textContent = weeklySessions;
+
+    // Average session length (lifetime)
+    const totalSessions = currentUserData.totalSessions || 0;
+    const avgMinutes = totalSessions > 0 ? Math.round((totalSec / 60) / totalSessions) : 0;
+    if (DOMElements.modals.avgSessionLength) DOMElements.modals.avgSessionLength.textContent = formatMinutesPretty(avgMinutes);
     DOMElements.modals.bestStreak.textContent = `${currentUserData.bestStreak || 0} days`;
     DOMElements.modals.longestSession.textContent = `${currentUserData.longestSession || 0}m`;
     DOMElements.modals.todaySessions.textContent = currentUserData.todaySessions || 0;
@@ -1311,6 +3389,16 @@ checkbox.addEventListener('change', () => {
     const label = document.createElement('span');
     label.className = 'todo-label';
     label.textContent = todo.text;
+    // Canonical badge
+    if (todo.canonicalId) {
+        const badge = document.createElement('span');
+        badge.className = 'todo-category-badge';
+        const cname = getRegularTaskName(todo.canonicalId);
+        if (cname) {
+            badge.textContent = ` · ${cname}`;
+            label.appendChild(badge);
+        }
+    }
     // Actions
     const actions = document.createElement('div');
     actions.className = 'todo-actions';
@@ -1322,17 +3410,20 @@ checkbox.addEventListener('change', () => {
     focusBtn.innerHTML = '<i class="fas fa-bullseye"></i>';
     focusBtn.setAttribute('aria-label', isFocused ? 'Focused' : 'Focus');
     if (isFocused) focusBtn.classList.add('active');
-    // Disable focusing completed tasks
+    // Disable focusing completed tasks or during active sessions
     if (todo.completed) {
         focusBtn.disabled = true;
         focusBtn.title = 'Completed task';
+    } else if (isRunning || sessionStartTime !== null) {
+        focusBtn.disabled = true;
+        focusBtn.title = 'Cannot change task focus during active session';
     } else {
         focusBtn.title = isFocused ? 'Unfocus this task' : 'Focus this task for the next session';
     }
     focusBtn.addEventListener('click', () => {
-        // Do not allow unfocus/switch during an ongoing session (running or paused)
-        if ((isRunning || sessionStartTime !== null) && activeTaskIndex !== null) {
-            alert('Complete the ongoing session first.');
+        // Prevent ANY task selection/deselection during active sessions (running OR paused)
+        if (isRunning || sessionStartTime !== null) {
+            alert('You cannot select or change tasks during an active session. Please complete or end the current session first.');
             return;
         }
         // Block focusing completed tasks
@@ -1442,7 +3533,14 @@ function renderSubtasks(subtasks, todoIndex) {
 
 function addTodo() {
     const input = document.getElementById('todo-input');
-    const text = input.value.trim();
+    const select = document.getElementById('regularTaskSelect');
+    const selectedId = select && select.value ? select.value : '';
+    let text = input.value.trim();
+    // If user chose a regular task and left text blank, use the regular task name as text
+    if (!text && selectedId) {
+        const name = getRegularTaskName(selectedId) || '';
+        if (name) text = name;
+    }
     if (!text) return;
     // Prompt once for estimated minutes (optional, hidden input not shown)
     let estVal = 0;
@@ -1454,15 +3552,18 @@ function addTodo() {
         }
     } catch { /* ignore */ }
     if (!currentUserData.todos) currentUserData.todos = [];
+    const canonicalId = selectedId || null;
     currentUserData.todos.push({ 
         text, 
         completed: false, 
         subtasks: [],
         estimateMinutes: estVal,
         loggedMinutes: 0,
-        createdAt: Date.now()
+        createdAt: Date.now(),
+        canonicalId
     });
     input.value = '';
+    if (select) select.value = '';
     saveUserData();
     loadTodos();
     updateFocusedTaskIndicator();
@@ -1476,10 +3577,45 @@ function toggleTodo(index) {
         return;
     }
     const todo = currentUserData.todos[index];
+    const wasCompleted = todo.completed;
     todo.completed = !todo.completed;
+    
+    // When marking as completed or uncompleted, clear focus if this task was focused
+    if (activeTaskIndex === index) {
+        activeTaskIndex = null;
+    }
+    
+    // If task is being marked as completed, preserve its logged progress.
+    // We keep loggedSeconds as-is to reflect actual time spent, and the task will show as completed.
+    // Overall stats are accounted for via session logging.
+    if (todo.completed && !wasCompleted) {
+        // Optionally cap to estimate visually (do not inflate):
+        const estSec = (Number.isFinite(todo.estimateMinutes) ? todo.estimateMinutes : 0) * 60;
+        if (estSec > 0 && Number.isFinite(todo.loggedSeconds)) {
+            todo.loggedSeconds = Math.min(todo.loggedSeconds, estSec);
+        }
+        // Increment weekly completion for canonical tasks
+        const today = getLocalDateKey();
+        if (todo.canonicalId) {
+            if (!currentUserData.weeklyCategoryCompletionsByDate) currentUserData.weeklyCategoryCompletionsByDate = {};
+            if (!currentUserData.weeklyCategoryCompletionsByDate[today]) currentUserData.weeklyCategoryCompletionsByDate[today] = {};
+            const cid = String(todo.canonicalId);
+            currentUserData.weeklyCategoryCompletionsByDate[today][cid] = (currentUserData.weeklyCategoryCompletionsByDate[today][cid] || 0) + 1;
+        }
+    } else if (!todo.completed && wasCompleted) {
+        // Decrement if user un-completes a task (floor at 0)
+        const today = getLocalDateKey();
+        if (todo.canonicalId && currentUserData.weeklyCategoryCompletionsByDate && currentUserData.weeklyCategoryCompletionsByDate[today]) {
+            const cid = String(todo.canonicalId);
+            const val = currentUserData.weeklyCategoryCompletionsByDate[today][cid] || 0;
+            currentUserData.weeklyCategoryCompletionsByDate[today][cid] = Math.max(0, val - 1);
+        }
+    }
+    
     saveUserData();
     loadTodos();
-    if (todo.completed) {
+    updateFocusedTaskIndicator();
+    if (todo.completed && !wasCompleted) {
         playCompleteSound();
         showConfetti();
     }
@@ -1490,9 +3626,14 @@ function deleteTodo(index) {
         alert('Complete the ongoing session first.');
         return;
     }
+    
+    // The time spent on this task has already been added to overall stats during sessions
+    // So we can safely delete the task without affecting total focus time
     currentUserData.todos.splice(index, 1);
+    
     if (activeTaskIndex === index) activeTaskIndex = null;
     else if (activeTaskIndex !== null && activeTaskIndex > index) activeTaskIndex -= 1;
+    
     saveUserData();
     loadTodos();
     updateFocusedTaskIndicator();
@@ -1514,7 +3655,7 @@ document.getElementById('todo-input').addEventListener('keydown', function(e) {
     }
 });
 document.getElementById('add-todo-btn').addEventListener('click', addTodo);
-document.querySelector('.clear-todos-btn').addEventListener('click', clearTodos);
+{ const btn = document.querySelector('.clear-todos-btn'); if (btn) btn.addEventListener('click', clearTodos); }
 
 function toggleSubtask(todoIndex, subtaskIndex) {
     const sub = currentUserData.todos[todoIndex].subtasks[subtaskIndex];
@@ -1531,6 +3672,94 @@ function deleteSubtask(todoIndex, subtaskIndex) {
     currentUserData.todos[todoIndex].subtasks.splice(subtaskIndex, 1);
     saveUserData();
     loadTodos();
+}
+
+// Regular Tasks Helpers
+function getRegularTaskName(id) {
+    const arr = currentUserData.regularTasks || [];
+    const item = arr.find(r => String(r.id) === String(id));
+    return item ? item.name : null;
+}
+function addRegularTask(name) {
+    if (!currentUserData.regularTasks) currentUserData.regularTasks = [];
+    // Avoid exact duplicate names (case-insensitive)
+    const exists = currentUserData.regularTasks.some(rt => (rt.name || '').toLowerCase() === name.toLowerCase());
+    if (exists) return;
+    const id = `${Date.now()}_${Math.random().toString(36).slice(2,8)}`;
+    currentUserData.regularTasks.push({ id, name });
+    saveUserData();
+    renderRegularTasksList();
+    populateRegularTaskSelect();
+}
+function deleteRegularTask(id) {
+    if (!currentUserData.regularTasks) return;
+    currentUserData.regularTasks = currentUserData.regularTasks.filter(rt => String(rt.id) !== String(id));
+    saveUserData();
+    renderRegularTasksList();
+    populateRegularTaskSelect();
+}
+function renameRegularTask(id, newName) {
+    if (!currentUserData.regularTasks) return;
+    const item = currentUserData.regularTasks.find(rt => String(rt.id) === String(id));
+    if (!item) return;
+    item.name = newName;
+    saveUserData();
+    renderRegularTasksList();
+    populateRegularTaskSelect();
+}
+function renderRegularTasksList() {
+    const ul = document.getElementById('regularTasksList');
+    if (!ul) return;
+    ul.innerHTML = '';
+    const arr = currentUserData.regularTasks || [];
+    if (arr.length === 0) {
+        ul.innerHTML = '<li class="placeholder">No regular tasks yet</li>';
+        return;
+    }
+    arr.forEach(rt => {
+        const li = document.createElement('li');
+        li.className = 'regular-task-item';
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'regular-task-name';
+        nameSpan.textContent = rt.name;
+        const editBtn = document.createElement('button');
+        editBtn.className = 'icon-btn regular-task-edit';
+        editBtn.innerHTML = '<i class="fas fa-pen"></i>';
+        editBtn.title = 'Edit';
+        editBtn.setAttribute('aria-label', 'Edit');
+        editBtn.addEventListener('click', () => {
+            const ans = prompt('Rename task', rt.name);
+            if (ans !== null) {
+                const n = ans.trim();
+                if (n) renameRegularTask(rt.id, n);
+            }
+        });
+        const delBtn = document.createElement('button');
+        delBtn.className = 'icon-btn danger regular-task-delete';
+        delBtn.innerHTML = '<i class="fas fa-trash"></i>';
+        delBtn.title = 'Delete';
+        delBtn.setAttribute('aria-label', 'Delete');
+        delBtn.addEventListener('click', () => deleteRegularTask(rt.id));
+        li.appendChild(nameSpan);
+        li.appendChild(editBtn);
+        li.appendChild(delBtn);
+        ul.appendChild(li);
+    });
+}
+function populateRegularTaskSelect() {
+    const sel = document.getElementById('regularTaskSelect');
+    if (!sel) return;
+    const arr = currentUserData.regularTasks || [];
+    const value = sel.value || '';
+    sel.innerHTML = '<option value="">Choose regular task (optional)</option>';
+    arr.forEach(rt => {
+        const opt = document.createElement('option');
+        opt.value = rt.id;
+        opt.textContent = rt.name;
+        sel.appendChild(opt);
+    });
+    // Try to preserve previous selection
+    if ([...sel.options].some(o => o.value === value)) sel.value = value;
 }
 
 // ===================================================================================
@@ -1966,6 +4195,30 @@ function loadTimetableData() {
 // ===================================================================================
 // MOTIVATIONAL QUOTE OF THE DAY FUNCTIONALITY
 // ===================================================================================
+function getCuratedQuotes() {
+    return [
+        { text: 'The secret of getting ahead is getting started.', author: 'Mark Twain' },
+        { text: 'It always seems impossible until it’s done.', author: 'Nelson Mandela' },
+        { text: 'Quality is not an act, it is a habit.', author: 'Aristotle' },
+        { text: 'We are what we repeatedly do. Excellence, then, is not an act but a habit.', author: 'Will Durant' },
+        { text: 'The only way to do great work is to love what you do.', author: 'Steve Jobs' },
+        { text: 'Don’t watch the clock; do what it does. Keep going.', author: 'Sam Levenson' },
+        { text: 'If you can dream it, you can do it.', author: 'Walt Disney' },
+        { text: 'Start where you are. Use what you have. Do what you can.', author: 'Arthur Ashe' },
+        { text: 'Action is the foundational key to all success.', author: 'Pablo Picasso' },
+        { text: 'Success is the sum of small efforts, repeated day in and day out.', author: 'Robert Collier' },
+        { text: 'Your future is created by what you do today, not tomorrow.', author: 'Robert Kiyosaki' },
+        { text: 'The best time to plant a tree was 20 years ago. The second best time is now.', author: 'Chinese Proverb' },
+        { text: 'Dream big. Start small. Act now.', author: '' },
+        { text: 'Discipline is choosing what you want most over what you want now.', author: '' },
+        { text: 'Push yourself, because no one else is going to do it for you.', author: '' },
+    ];
+}
+function hashString(s) {
+    let h = 0;
+    for (let i = 0; i < s.length; i++) h = ((h << 5) - h) + s.charCodeAt(i) | 0;
+    return h;
+}
 function getLocalDateKey(d = new Date()) {
     const y = d.getFullYear();
     const m = String(d.getMonth() + 1).padStart(2, '0');
@@ -2000,8 +4253,13 @@ function fetchQuoteOfTheDay() {
             }));
         })
         .catch(() => {
-            quoteTextEl.textContent = 'Stay motivated and keep flowing!';
-            quoteAuthorEl.textContent = '';
+            // Offline or API failed: pick a deterministic quote from curated list based on local date
+            const curated = getCuratedQuotes();
+            const idx = Math.abs(hashString(today)) % curated.length;
+            const { text, author } = curated[idx];
+            quoteTextEl.textContent = text;
+            quoteAuthorEl.textContent = author ? `— ${author}` : '';
+            localStorage.setItem('quoteOfTheDay', JSON.stringify({ date: today, text, author }));
         });
 }
 
@@ -2044,6 +4302,485 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 });
+// ===================================================================================
+// STATS CARD SHARE (SVG -> PNG)
+// ===================================================================================
+function buildStatsSvgTemplate(opts) {
+    const width = 1080, height = 1350; // portrait for better share reach
+    const {
+        name = 'Floww User',
+        weeklyMinutes = 0,
+        avgMinutes = 0,
+        streak = 0,
+        series = [],
+        dateStr = ''
+    } = opts || {};
+    const weeklyHoursStr = `${(weeklyMinutes/60).toFixed(2)}h`;
+    const avgStr = (avgMinutes && avgMinutes > 0) ? `${avgMinutes}m` : '0m';
+    return `
+<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#0b1223"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#22c55e"/>
+      <stop offset="100%" stop-color="#16a34a"/>
+    </linearGradient>
+    <style>
+      .title { font: 900 64px 'Inter', system-ui, -apple-system; fill: #e5e7eb; }
+      .tagline { font: 900 44px 'Inter', system-ui; letter-spacing: 0.02em; fill: #a7f3d0; }
+      .sub   { font: 700 34px 'Inter', system-ui; fill: #cbd5e1; }
+      .stat  { font: 800 112px 'Inter', system-ui; fill: #ffffff; }
+      .label { font: 700 28px 'Inter', system-ui; fill: #a7f3d0; }
+      .chip  { font: 700 28px 'Inter', system-ui; fill: #0b0b0b; }
+    </style>
+  </defs>
+
+  <rect x="0" y="0" width="${width}" height="${height}" fill="url(#bg)"/>
+
+  <!-- Tagline and date -->
+  <text x="${width/2}" y="120" class="tagline" text-anchor="middle">This Week's FlowwStats</text>
+  <text x="${width-80}" y="170" class="sub" text-anchor="end">${dateStr}</text>
+
+  <!-- Name chip -->
+  <g transform="translate(80,200)">
+    <rect x="0" y="0" rx="18" ry="18" width="520" height="56" fill="#a7f3d0"/>
+    <text x="24" y="38" class="chip">👤 ${name}</text>
+  </g>
+
+  <!-- Left column -->
+  <text x="80" y="340" class="label">Total hours focused this week</text>
+  <text x="80" y="440" class="stat">${weeklyHoursStr}</text>
+
+  <text x="80" y="540" class="label">Average Session Length</text>
+  <text x="80" y="620" class="sub">${avgStr}</text>
+
+  <!-- Right column -->
+  <text x="${width/2 + 40}" y="340" class="label">Current Streak</text>
+  <text x="${width/2 + 40}" y="440" class="stat" style="font-size:96px">${streak} days</text>
+
+  <!-- Chart label (bars are drawn in canvas overlay for fidelity) -->
+  <text x="${width/2 + 40}" y="540" class="label">Weekly mini chart</text>
+</svg>`;
+}
+
+async function svgStringToPngBlob(svgString, scale = 2) {
+    const svgBlob = new Blob([svgString], { type: 'image/svg+xml' });
+    const url = URL.createObjectURL(svgBlob);
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = url;
+    await img.decode();
+    const w = img.naturalWidth, h = img.naturalHeight;
+    const canvas = document.createElement('canvas');
+    canvas.width = w * scale; canvas.height = h * scale;
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    ctx.drawImage(img, 0, 0);
+    URL.revokeObjectURL(url);
+    return new Promise(res => canvas.toBlob(b => res(b), 'image/png', 0.95));
+}
+
+async function generateAndDownloadStatsCard(cfg = {}) {
+    const dateStr = new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: '2-digit' });
+    const name = currentUserData.profileName || 'Floww User';
+    const totalMinutes = typeof currentUserData.totalFocusSeconds === 'number'
+        ? currentUserData.totalFocusSeconds / 60
+        : (currentUserData.totalFocusMinutes || 0);
+    const weekly = computeWeeklyRollups();
+    const totalSec = (typeof currentUserData.totalFocusSeconds === 'number' ? currentUserData.totalFocusSeconds : (currentUserData.totalFocusMinutes || 0) * 60);
+    const totalSessions = currentUserData.totalSessions || 0;
+    const avgMinutes = totalSessions > 0 ? Math.round((totalSec/60)/totalSessions) : 0;
+    const opts = {
+        name,
+        weeklyMinutes: weekly.minutes,
+        avgMinutes,
+        streak: currentUserData.streakCount || 0,
+        series: weekly.series,
+        dateStr
+    };
+    // Build card using fixed template
+    
+    const svg = buildStatsSvgTemplate(opts);
+    // Render SVG to canvas then overlay logo and optional weekly graph
+    let outBlob = null;
+    try {
+        const svgBlob = new Blob([svg], { type: 'image/svg+xml' });
+        const svgUrl = URL.createObjectURL(svgBlob);
+        const baseImg = new Image();
+        baseImg.src = svgUrl;
+        await new Promise((resolve, reject) => { baseImg.onload = resolve; baseImg.onerror = reject; });
+        const w = baseImg.naturalWidth, h = baseImg.naturalHeight;
+        const scale = 2;
+        const canvas = document.createElement('canvas');
+        canvas.width = w * scale; canvas.height = h * scale;
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(scale, 0, 0, scale, 0, 0);
+        ctx.drawImage(baseImg, 0, 0);
+        URL.revokeObjectURL(svgUrl);
+
+        // Always draw weekly mini graph for the card
+        try { drawWeeklyMiniGraph(ctx, w, h, weekly.series); } catch {}
+        // Overlay YouFloww logo (card.png) top-left
+        try { await drawLogoOverlay(ctx, w, h); } catch {}
+
+        outBlob = await new Promise(res => canvas.toBlob(b => res(b), 'image/png', 0.95));
+    } catch (e) {
+        console.error('PNG render failed, falling back to SVG download:', e);
+    }
+
+    if (outBlob) {
+        const file = new File([outBlob], 'youfloww-stats.png', { type: 'image/png' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            try { await navigator.share({ files: [file], title: 'YouFloww Stats' }); return; } catch {}
+        }
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(outBlob);
+        a.download = 'youfloww-stats.png';
+        document.body.appendChild(a); a.click(); a.remove();
+        URL.revokeObjectURL(a.href);
+    } else {
+        // Fallback: offer SVG for download so the user still gets a card
+        const svgBlob = new Blob([svg], { type: 'image/svg+xml' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(svgBlob);
+        a.download = 'youfloww-stats.svg';
+        document.body.appendChild(a); a.click(); a.remove();
+        URL.revokeObjectURL(a.href);
+    }
+}
+
+function computeWeeklyRollups() {
+    const wk = currentUserData.weeklyFocusSeconds || {};
+    const ws = currentUserData.weeklySessions || {};
+    const keys = [];
+    const today = getLocalDateKey();
+    const baseDate = dateKeyToLocalDate(today);
+    for (let i = 6; i >= 0; i--) {
+        const d = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate() - i);
+        keys.push(getLocalDateKey(d));
+    }
+    let totalSec = 0, sessions = 0;
+    const series = [];
+    keys.forEach(k => {
+        const sec = Math.max(0, wk[k] || 0);
+        totalSec += sec;
+        series.push(Math.floor(sec/60));
+        sessions += Math.max(0, ws[k] || 0);
+    });
+    // Fallback estimate if needed will be handled by caller
+    return { minutes: Math.floor(totalSec/60), sessions, series };
+}
+
+async function drawLogoOverlay(ctx, w, h) {
+    return new Promise((resolve) => {
+        const logo = new Image();
+        logo.onload = () => {
+            const size = 180; // px
+            const pad = 40;
+            ctx.globalAlpha = 0.95;
+            ctx.drawImage(logo, w - size - pad, pad, size, size);
+            ctx.globalAlpha = 1;
+            resolve();
+        };
+        logo.onerror = () => resolve();
+        logo.src = 'assets/images/card.png';
+    });
+}
+
+function drawWeeklyMiniGraph(ctx, w, h, series) {
+    // Draw in bottom area
+    const gx = 80, gy = h - 220, gw = w - 160, gh = 140;
+    // background box
+    ctx.fillStyle = 'rgba(34,197,94,0.08)';
+    roundRect(ctx, gx-10, gy-10, gw+20, gh+20, 14, true, false);
+    // grid lines
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+    ctx.lineWidth = 1;
+    for (let i=1;i<=3;i++){ const y = gy + gh * (i/4); ctx.beginPath(); ctx.moveTo(gx, y); ctx.lineTo(gx+gw, y); ctx.stroke(); }
+    // bars
+    const n = 7; const gap = 20; const barW = (gw - gap*(n-1)) / n;
+    const max = Math.max(30, ...series); // ensure some scale
+    for (let i=0;i<n;i++){
+        const val = series[i] || 0;
+        const hpx = (val / max) * gh;
+        const x = gx + i * (barW + gap);
+        const y = gy + gh - hpx;
+        const grad = ctx.createLinearGradient(0, y, 0, y + hpx);
+        grad.addColorStop(0, '#22c55e'); grad.addColorStop(1, '#16a34a');
+        ctx.fillStyle = grad;
+        roundRect(ctx, x, y, barW, hpx, 8, true, false);
+    }
+}
+
+function roundRect(ctx, x, y, w, h, r, fill, stroke) {
+    if (w < 2 * r) r = w / 2; if (h < 2 * r) r = h / 2;
+    ctx.beginPath();
+    ctx.moveTo(x+r, y);
+    ctx.arcTo(x+w, y, x+w, y+h, r);
+    ctx.arcTo(x+w, y+h, x, y+h, r);
+    ctx.arcTo(x, y+h, x, y, r);
+    ctx.arcTo(x, y, x+w, y, r);
+    ctx.closePath();
+    if (fill) ctx.fill(); if (stroke) ctx.stroke();
+}
+
+// ===================================================================================
+// FLOWWWRAP IMAGE (9:16) GENERATOR
+// ===================================================================================
+async function generateFlowwWrapImage() {
+    const W = 1080, H = 1920; // 9:16 portrait
+    const canvas = document.createElement('canvas');
+    canvas.width = W; canvas.height = H;
+    const ctx = canvas.getContext('2d');
+
+    // Background: stronger diagonal gradient + bright halo under logo + subtle vignette
+    const grad = ctx.createLinearGradient(0, 0, W, H);
+    grad.addColorStop(0, '#101a33');
+    grad.addColorStop(0.55, '#0b1327');
+    grad.addColorStop(1, '#070d1a');
+    ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
+    // Bright halo to improve readability of transparent logo with black text
+    const halo = ctx.createRadialGradient(W/2, 140, 20, W/2, 140, 360);
+    halo.addColorStop(0, 'rgba(255,255,255,0.28)');
+    halo.addColorStop(0.45, 'rgba(167,243,208,0.16)');
+    halo.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(W/2, 140, 360, 0, Math.PI*2); ctx.fill();
+    // Subtle edge vignette
+    const vignette = ctx.createRadialGradient(W/2, H*0.6, H*0.1, W/2, H*0.6, H*0.9);
+    vignette.addColorStop(0, 'rgba(0,0,0,0)');
+    vignette.addColorStop(1, 'rgba(0,0,0,0.35)');
+    ctx.fillStyle = vignette; ctx.fillRect(0, 0, W, H);
+
+    // Data
+    const name = currentUserData.profileName || 'Floww User';
+    const weekly = computeWeeklyRollups();
+    const weeklyHoursStr = (weekly.minutes/60).toFixed(2) + 'h';
+    const totalSec = (typeof currentUserData.totalFocusSeconds === 'number' ? currentUserData.totalFocusSeconds : (currentUserData.totalFocusMinutes || 0) * 60);
+    const totalSessions = currentUserData.totalSessions || 0;
+    const avgMinutes = totalSessions > 0 ? Math.round((totalSec/60)/totalSessions) : 0;
+    const streak = currentUserData.streakCount || 0;
+    const longest = currentUserData.longestSession || 0;
+    const dateStr = new Date().toLocaleDateString(undefined,{month:'short', day:'2-digit', year:'numeric'});
+
+    // Logo top, then title
+    await drawLogoTopCenter(ctx, W, H, { size: 180, y: 40 });
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#a7f3d0'; ctx.font = '900 58px Inter, system-ui, -apple-system';
+    ctx.fillText("Week's FlowwWrap", W/2, 260);
+
+    // Name chip (left) and Date chip (right) in same row
+    ctx.textAlign = 'left';
+    drawRounded(ctx, 60, 300, 520, 56, 18, '#a7f3d0');
+    ctx.fillStyle = '#0b0b0b'; ctx.font = '700 28px Inter, system-ui';
+    ctx.fillText(`👤 ${name}`, 84, 338);
+    // Date chip right-aligned
+    ctx.font = '700 26px Inter, system-ui';
+    const tW = ctx.measureText(dateStr).width;
+    const chipPadX = 16; const chipW = Math.ceil(tW) + chipPadX*2; const chipH = 48;
+    const chipX = W - 60 - chipW; const chipY = 304;
+    ctx.fillStyle = 'rgba(148,163,184,0.18)'; ctx.strokeStyle = 'rgba(255,255,255,0.10)';
+    roundRect(ctx, chipX, chipY, chipW, chipH, 14, true, true);
+    ctx.fillStyle = '#cbd5e1'; ctx.textAlign = 'left'; ctx.fillText(dateStr, chipX + chipPadX, chipY + 32);
+
+    // Stat cards: 2 columns x 2 rows (remove Weekly Sessions & Best Streak)
+    const gapX = 40, gapY = 30;
+    const startX = 60, startY = 380;
+    const cardW = Math.floor((W - startX*2 - gapX) / 2);
+    const cardH = 220;
+    const cards = [
+        { title: 'Weekly Focus', value: weeklyHoursStr, sub: 'Total hours (7d)' },
+        { title: 'Avg Session', value: (avgMinutes||0)+'m', sub: 'Lifetime avg' },
+        { title: 'Current Streak', value: `${streak}d`, sub: 'Keep it going!' },
+        { title: 'Longest Session', value: (longest||0)+'m', sub: 'Deepest focus' },
+    ];
+    for (let i=0;i<cards.length;i++) {
+        const col = i%2, row = Math.floor(i/2);
+        const x = startX + col*(cardW+gapX);
+        const y = startY + row*(cardH+gapY);
+        drawStatCard(ctx, x, y, cardW, cardH, cards[i]);
+    }
+
+    // Weekly bar chart with axes & labels
+    const chartY = startY + 2*(cardH+gapY) + 50;
+    drawWeeklyBarChartWithAxes(ctx, 60, chartY, W-120, 360, weekly.series);
+
+    // Download
+    await downloadCanvasAsPNG(canvas, 'youfloww-wrap.png');
+}
+
+function drawRounded(ctx, x,y,w,h,r, fillColor) {
+    ctx.fillStyle = fillColor;
+    if (w < 2*r) r = w/2; if (h < 2*r) r = h/2;
+    ctx.beginPath(); ctx.moveTo(x+r,y);
+    ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r);
+    ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r);
+    ctx.closePath(); ctx.fill();
+}
+
+function drawStatCard(ctx, x,y,w,h, {title,value,sub}) {
+    // Card bg
+    ctx.fillStyle = '#2a2a2a'; drawRounded(ctx,x,y,w,h,12,'#2a2a2a');
+    // Border
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.lineWidth = 1; ctx.strokeRect(x+0.5,y+0.5,w-1,h-1);
+    // Top gradient bar
+    const g = ctx.createLinearGradient(x,y,x+w,y);
+    g.addColorStop(0,'#6c63ff'); g.addColorStop(1,'#f7a047');
+    ctx.fillStyle = g; ctx.fillRect(x,y, w, 6);
+    // Texts
+    ctx.fillStyle = '#a7f3d0'; ctx.font = '700 24px Inter, system-ui'; ctx.textAlign='left';
+    ctx.fillText(title, x+16, y+40);
+    ctx.fillStyle = '#ffffff'; ctx.font = '800 48px Inter, system-ui';
+    ctx.fillText(value, x+16, y+100);
+    ctx.fillStyle = '#cbd5e1'; ctx.font = '700 18px Inter, system-ui';
+    ctx.fillText(sub, x+16, y+140);
+}
+
+function drawMiniGraphWide(ctx, x,y,w,h, series) {
+    // Deprecated by drawWeeklyBarChartWithAxes, kept for backward-compat
+    ctx.fillStyle = 'rgba(34,197,94,0.08)'; drawRounded(ctx,x,y,w,h,14,'rgba(34,197,94,0.08)');
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.lineWidth = 1;
+    for (let i=1;i<=3;i++){ const yy = y + h*(i/4); ctx.beginPath(); ctx.moveTo(x,yy); ctx.lineTo(x+w,yy); ctx.stroke(); }
+    const n=7, gap=20, barW=(w-gap*(n-1))/n, max=Math.max(30, ...(series||[]));
+    for (let i=0;i<n;i++) {
+        const val = Math.max(0, (series||[])[i]||0);
+        const hpx = (val/max)* (h-20);
+        const xx = x + i*(barW+gap);
+        const yy = y + h - hpx - 10;
+        const g = ctx.createLinearGradient(0,yy,0,yy+hpx);
+        g.addColorStop(0,'#22c55e'); g.addColorStop(1,'#16a34a');
+        ctx.fillStyle = g; drawRounded(ctx, xx, yy, barW, hpx, 8, g);
+    }
+}
+
+// New: weekly bar chart with axes, day labels and nicer spacing
+function drawWeeklyBarChartWithAxes(ctx, x, y, w, h, series = []) {
+    // Layout paddings
+    const padTop = 20, padRight = 18, padBottom = 46, padLeft = 76; // reserve space for y-axis labels
+    // Container
+    const containerFill = ctx.createLinearGradient(x, y, x, y+h);
+    containerFill.addColorStop(0, 'rgba(34,197,94,0.06)');
+    containerFill.addColorStop(1, 'rgba(34,197,94,0.03)');
+    drawRounded(ctx, x, y, w, h, 16, containerFill);
+
+    const cx = x + padLeft, cy = y + padTop, cw = w - padLeft - padRight, ch = h - padTop - padBottom;
+
+    // Axes
+    ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+    ctx.lineWidth = 1.25;
+    // y-axis
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx, cy+ch); ctx.stroke();
+    // x-axis
+    ctx.beginPath(); ctx.moveTo(cx, cy+ch); ctx.lineTo(cx+cw, cy+ch); ctx.stroke();
+
+    // Grid and Y labels in hours
+    const minutesMax = Math.max(30, ...series);
+    const hoursMax = Math.max(1, Math.ceil(minutesMax/60));
+    const stepHours = Math.max(1, Math.ceil(hoursMax/4));
+    const ticks = [];
+    for (let v = 0; v <= stepHours*4; v += stepHours) ticks.push(v);
+
+    ctx.fillStyle = '#a7f3d0';
+    ctx.font = '700 24px Inter, system-ui';
+    ctx.textAlign = 'right';
+
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+    ctx.lineWidth = 1;
+    ticks.forEach(t => {
+        const ty = cy + ch - (t*60/minutesMax)*ch * (minutesMax>0 ? 1 : 0);
+        ctx.beginPath(); ctx.moveTo(cx, ty); ctx.lineTo(cx+cw, ty); ctx.stroke();
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillText(`${t}h`, cx - 10, ty + 6);
+    });
+
+    // Bars
+    const n = 7; const dayGap = 20; // tighter spacing
+    const barW = Math.min(44, (cw - dayGap*(n-1) - 8) / n);
+    const leftOffset = 8; // keep first bar close to y-axis
+    const totalBarsWidth = barW*n + dayGap*(n-1);
+    const offset = Math.max(0, Math.min(leftOffset, cw - totalBarsWidth)); // respect bounds
+    const barGradient = (yy, hh) => {
+        const g = ctx.createLinearGradient(0, yy, 0, yy+hh);
+        g.addColorStop(0, '#34d399');
+        g.addColorStop(1, '#059669');
+        return g;
+    };
+
+    // X labels (last 7 days)
+    const dayNames = (() => {
+        const names = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+        const out = [];
+        const base = new Date();
+        for (let i=6;i>=0;i--) { const d = new Date(base.getFullYear(), base.getMonth(), base.getDate()-i); out.push(names[d.getDay()]); }
+        return out;
+    })();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '700 20px Inter, system-ui';
+
+    const max = Math.max(1, minutesMax);
+    for (let i=0;i<n;i++) {
+        const val = Math.max(0, series[i]||0);
+        const hh = (val/max) * (ch - 6);
+        const xx = cx + offset + i*(barW + dayGap);
+        const yy = cy + ch - hh;
+        ctx.fillStyle = barGradient(yy, hh);
+        drawRounded(ctx, xx, yy, barW, hh, 10, ctx.fillStyle);
+        // x label
+        ctx.fillStyle = '#8ea0b5';
+        ctx.fillText(dayNames[i], xx + barW/2, cy + ch + 28);
+    }
+}
+
+async function drawLogoTopCenter(ctx, W, H, opts = {}) {
+    const { size = 160, y = 20 } = opts;
+    // Try multiple candidate paths to avoid path mismatches across builds
+    // Bust in-memory cache so we re-evaluate on each card creation
+    try { window.__flowwCardLogo = null; window.__flowwCardLogoSrc = null; } catch {}
+    const withV = (p) => `${p}?v=${encodeURIComponent(FLOWW_ASSET_VERSION)}`;
+    const candidates = [
+        withV('assets/images/card.png'),
+        withV('images/card.png'),
+        withV('/assets/images/card.png'),
+        withV('/images/card.png')
+    ];
+    return new Promise((resolve)=>{
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        let idx = 0;
+        const tryNext = () => {
+            if (idx >= candidates.length) { resolve(); return; }
+            img.src = candidates[idx++];
+        };
+        const drawIt = () => {
+            try { window.__flowwCardLogo = img; window.__flowwCardLogoSrc = img.src; } catch {}
+            ctx.globalAlpha = 0.98;
+            ctx.drawImage(img, (W - size)/2, y, size, size);
+            ctx.globalAlpha = 1;
+            resolve();
+        };
+        img.onload = drawIt;
+        img.onerror = tryNext;
+        tryNext();
+    });
+}
+
+// Version used for cache-busting assets like the share-card logo
+const FLOWW_ASSET_VERSION = (() => {
+  try {
+    // Change this value on deploys to invalidate caches
+    return (window.__flowwAssetVersion) || (new Date().toISOString().slice(0,10));
+  } catch { return 'v1'; }
+})();
+
+async function downloadCanvasAsPNG(canvas, filename) {
+    return new Promise((resolve)=>{
+        canvas.toBlob((b)=>{ const a=document.createElement('a'); const url=URL.createObjectURL(b); a.href=url; a.download=filename; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url); resolve(); }, 'image/png', 0.95);
+    });
+}
+
 // macOS DOCK FUNCTIONALITY
 // ===================================================================================
 // ===================================================================================
@@ -2126,9 +4863,32 @@ function setupEventListeners() {
     document.getElementById('show-login').addEventListener('click', (e) => { e.preventDefault(); showLoginForm(); });
     document.getElementById('show-signup').addEventListener('click', (e) => { e.preventDefault(); showSignupForm(); });
     document.getElementById('logoutBtn').addEventListener('click', handleLogout);
+
+    const googleBtn = document.getElementById('googleSignInBtn');
+    if (googleBtn) googleBtn.addEventListener('click', handleGoogleSignIn);
     
     // Modal controls
     document.getElementById('statsBtn').addEventListener('click', openStats);
+
+    const shareBtn = document.getElementById('shareStatsBtn');
+    if (shareBtn) shareBtn.addEventListener('click', async () => {
+        try { await generateFlowwWrapImage(); } catch (e) { console.error('Share failed:', e); alert('Could not generate image.'); }
+    });
+
+    // Render weekly report when switching to Weekly tab
+    const weeklyTab = document.querySelector('.tab[data-tab="weekly"]');
+    if (weeklyTab) weeklyTab.addEventListener('click', () => { try { renderWeeklyReport(); } catch {} });
+
+    // Buy Me a Coffee in-app modal
+    const bmcSticky = document.getElementById('openBmcSticky');
+    if (bmcSticky) bmcSticky.addEventListener('click', (e) => { e.preventDefault(); openBmcModal(); });
+    const bmcClose = document.getElementById('closeBmcModalBtn');
+    if (bmcClose) bmcClose.addEventListener('click', closeBmcModal);
+
+    const qrBtn = document.getElementById('openSupportQRBtn');
+    if (qrBtn) qrBtn.addEventListener('click', (e) => { e.preventDefault(); openSupportQRModal(); });
+    const qrClose = document.getElementById('closeSupportQRBtn');
+    if (qrClose) qrClose.addEventListener('click', closeSupportQRModal);
     document.getElementById('closeCompletionModalBtn').addEventListener('click', () => { DOMElements.modals.completion.classList.remove('visible'); });
     document.getElementById('closeReviewModalBtn').addEventListener('click', () => { DOMElements.modals.review.classList.remove('visible'); });
     document.querySelector('.close-btn').addEventListener('click', closeStats);
@@ -2211,21 +4971,48 @@ function setupEventListeners() {
     window.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideNoiseOverlay(); });
     
     // Tabs in stats modal
-    document.querySelectorAll('.tab').forEach(tab => {
+document.querySelectorAll('.tab').forEach(tab => {
         tab.addEventListener('click', () => {
             const tabName = tab.dataset.tab;
             switchTab(tabName);
+            if (tabName === 'timetable') { try { renderTimetableTabEntries(); } catch {} }
+            if (tabName === 'journal') { try { renderJournalTabEntries(); } catch {} }
         });
     });
     
     // To-Do List
     document.getElementById('add-todo-btn').addEventListener('click', addTodo);
+
+    // Regular tasks (Settings)
+    const addRT = document.getElementById('addRegularTaskBtn');
+    if (addRT) addRT.addEventListener('click', () => {
+        const input = document.getElementById('regularTaskInput');
+        const name = (input.value || '').trim();
+        if (!name) return;
+        addRegularTask(name);
+        input.value = '';
+    });
+    
+    // Add Enter key support for regular tasks input
+    const regularTaskInput = document.getElementById('regularTaskInput');
+    if (regularTaskInput) {
+        regularTaskInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                const name = (regularTaskInput.value || '').trim();
+                if (name) {
+                    addRegularTask(name);
+                    regularTaskInput.value = '';
+                }
+            }
+        });
+    }
     document.getElementById('todo-input').addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
             addTodo();
         }
     });
-    document.querySelector('.clear-todos-btn').addEventListener('click', clearTodos);
+    { const btn = document.querySelector('.clear-todos-btn'); if (btn) btn.addEventListener('click', clearTodos); }
     
     // Journal
     DOMElements.journal.entry.addEventListener('input', updateCharCount);
@@ -2262,9 +5049,404 @@ function setupEventListeners() {
         };
     }
     
+    // Leaderboard tabs
+    document.querySelectorAll('.leaderboard-tab').forEach(tab => {
+        tab.addEventListener('click', () => {
+            const boardType = tab.dataset.board;
+            switchLeaderboardTab(boardType);
+        });
+    });
+
+    // Leaderboard CTA (guest prompt)
+    if (DOMElements.leaderboard && DOMElements.leaderboard.ctaBtn) {
+        DOMElements.leaderboard.ctaBtn.addEventListener('click', () => {
+            try {
+                if (DOMElements.authModal) DOMElements.authModal.classList.add('visible');
+                if (typeof showSignupForm === 'function') {
+                    showSignupForm();
+                }
+            } catch (e) { /* ignore */ }
+        });
+    }
+    
     // Progress widget
     updateCornerWidget();
     setInterval(updateCornerWidget, 60000);
+}
+
+function updateLeaderboardCTA() {
+    try {
+        const cta = DOMElements.leaderboard && DOMElements.leaderboard.cta;
+        if (!cta) return;
+        const shouldShow = !auth.currentUser;
+        cta.classList.toggle('hidden', !shouldShow);
+    } catch (e) { /* ignore */ }
+}
+
+// ===================================================================================
+// DATA VALIDATION & SECURITY
+// ===================================================================================
+
+// Validation constants
+const VALIDATION_LIMITS = {
+    MAX_SESSION_MINUTES: 480,     // 8 hours max per session
+    MAX_DAILY_MINUTES: 1440,      // 24 hours max per day
+    MAX_DAILY_SESSIONS: 48,       // Max 48 sessions per day (30min each)
+    MAX_STREAK_DAYS: 365,         // 1 year max reasonable streak
+    MAX_TOTAL_HOURS: 10000,       // Max lifetime hours (realistic limit)
+    MAX_SESSION_COUNT: 100000,    // Max lifetime sessions
+    MIN_SESSION_SECONDS: 30,      // Minimum 30 seconds for valid session
+};
+
+function validateUserData(data) {
+    if (!data || typeof data !== 'object') return data;
+    
+    const validated = { ...data };
+    const limits = VALIDATION_LIMITS;
+    
+    // Validate and cap numeric values to reasonable limits
+    if (typeof validated.longestSession === 'number') {
+        validated.longestSession = Math.min(Math.max(0, validated.longestSession), limits.MAX_SESSION_MINUTES);
+    }
+    
+    if (typeof validated.streakCount === 'number') {
+        validated.streakCount = Math.min(Math.max(0, validated.streakCount), limits.MAX_STREAK_DAYS);
+    }
+    
+    if (typeof validated.bestStreak === 'number') {
+        validated.bestStreak = Math.min(Math.max(0, validated.bestStreak), limits.MAX_STREAK_DAYS);
+    }
+    
+    if (typeof validated.totalFocusMinutes === 'number') {
+        validated.totalFocusMinutes = Math.min(Math.max(0, validated.totalFocusMinutes), limits.MAX_TOTAL_HOURS * 60);
+    }
+    
+    if (typeof validated.totalFocusSeconds === 'number') {
+        validated.totalFocusSeconds = Math.min(Math.max(0, validated.totalFocusSeconds), limits.MAX_TOTAL_HOURS * 3600);
+    }
+    
+    if (typeof validated.totalSessions === 'number') {
+        validated.totalSessions = Math.min(Math.max(0, validated.totalSessions), limits.MAX_SESSION_COUNT);
+    }
+    
+    if (typeof validated.todaySessions === 'number') {
+        validated.todaySessions = Math.min(Math.max(0, validated.todaySessions), limits.MAX_DAILY_SESSIONS);
+    }
+    
+    // Validate weekly focus data
+    if (validated.weeklyFocusSeconds && typeof validated.weeklyFocusSeconds === 'object') {
+        Object.keys(validated.weeklyFocusSeconds).forEach(date => {
+            const daySeconds = validated.weeklyFocusSeconds[date];
+            if (typeof daySeconds === 'number') {
+                validated.weeklyFocusSeconds[date] = Math.min(Math.max(0, daySeconds), limits.MAX_DAILY_MINUTES * 60);
+            }
+        });
+    }
+    
+    if (validated.weeklyFocus && typeof validated.weeklyFocus === 'object') {
+        Object.keys(validated.weeklyFocus).forEach(date => {
+            const dayMinutes = validated.weeklyFocus[date];
+            if (typeof dayMinutes === 'number') {
+                validated.weeklyFocus[date] = Math.min(Math.max(0, dayMinutes), limits.MAX_DAILY_MINUTES);
+            }
+        });
+    }
+    
+    // Validate weekly sessions data
+    if (validated.weeklySessions && typeof validated.weeklySessions === 'object') {
+        Object.keys(validated.weeklySessions).forEach(date => {
+            const daySessions = validated.weeklySessions[date];
+            if (typeof daySessions === 'number') {
+                validated.weeklySessions[date] = Math.min(Math.max(0, daySessions), limits.MAX_DAILY_SESSIONS);
+            }
+        });
+    }
+    
+    // Ensure data consistency
+    if (validated.bestStreak < validated.streakCount) {
+        validated.bestStreak = validated.streakCount;
+    }
+    
+    // Additional streak reality check: prevent extreme values that bypass other checks
+    if (typeof validated.streakCount === 'number' && validated.streakCount > 50) {
+        // For streaks above 50 days, require they make sense relative to account activity
+        const todaySessions = validated.todaySessions || 0;
+        const totalSessions = validated.totalSessions || 0;
+        
+        // If claiming high streak but very few sessions, it's suspicious
+        if (totalSessions < validated.streakCount / 2) {
+            console.warn('Streak validation: High streak with low session count', {
+                streak: validated.streakCount,
+                totalSessions: totalSessions
+            });
+            // Cap to reasonable value based on session count
+            validated.streakCount = Math.min(validated.streakCount, Math.max(1, totalSessions));
+            validated.bestStreak = Math.max(validated.bestStreak, validated.streakCount);
+        }
+    }
+    
+    // Sync focus minutes and seconds for consistency
+    if (typeof validated.totalFocusSeconds === 'number' && typeof validated.totalFocusMinutes === 'number') {
+        const calculatedMinutes = Math.floor(validated.totalFocusSeconds / 60);
+        if (Math.abs(calculatedMinutes - validated.totalFocusMinutes) > 1) {
+            // If there's a significant discrepancy, use seconds as source of truth
+            validated.totalFocusMinutes = calculatedMinutes;
+        }
+    }
+    
+    return validated;
+}
+
+// Keep only last 7 local-date keys in weekly maps to minimize storage
+function pruneWeeklyData() {
+    try {
+        const today = getLocalDateKey();
+        const base = dateKeyToLocalDate(today);
+        const keep = [];
+        for (let i = 6; i >= 0; i--) {
+            const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() - i);
+            keep.push(getLocalDateKey(d));
+        }
+        const keepSet = new Set(keep);
+        const pruneObjKeys = (obj) => {
+            if (!obj || typeof obj !== 'object') return;
+            Object.keys(obj).forEach(k => { if (!keepSet.has(k)) delete obj[k]; });
+        };
+        pruneObjKeys(currentUserData.weeklyFocusSeconds);
+        pruneObjKeys(currentUserData.weeklyFocus);
+        pruneObjKeys(currentUserData.weeklySessions);
+        pruneObjKeys(currentUserData.weeklyCompletedSessions);
+        pruneObjKeys(currentUserData.weeklyEarlyEndedSessions);
+        pruneObjKeys(currentUserData.weeklyAnonymousSeconds);
+        pruneObjKeys(currentUserData.weeklyAnonymousSessions);
+        // weeklyTaskSecondsByDate is nested: prune top-level dates
+        if (currentUserData.weeklyTaskSecondsByDate && typeof currentUserData.weeklyTaskSecondsByDate === 'object') {
+            Object.keys(currentUserData.weeklyTaskSecondsByDate).forEach(dateKey => {
+                if (!keepSet.has(dateKey)) delete currentUserData.weeklyTaskSecondsByDate[dateKey];
+            });
+        }
+        // weeklyCategorySecondsByDate is nested: prune top-level dates
+        if (currentUserData.weeklyCategorySecondsByDate && typeof currentUserData.weeklyCategorySecondsByDate === 'object') {
+            Object.keys(currentUserData.weeklyCategorySecondsByDate).forEach(dateKey => {
+                if (!keepSet.has(dateKey)) delete currentUserData.weeklyCategorySecondsByDate[dateKey];
+            });
+        }
+        // weeklyCategoryCompletionsByDate is nested: prune top-level dates
+        if (currentUserData.weeklyCategoryCompletionsByDate && typeof currentUserData.weeklyCategoryCompletionsByDate === 'object') {
+            Object.keys(currentUserData.weeklyCategoryCompletionsByDate).forEach(dateKey => {
+                if (!keepSet.has(dateKey)) delete currentUserData.weeklyCategoryCompletionsByDate[dateKey];
+            });
+        }
+    } catch (e) {
+        // ignore
+    }
+}
+
+function validateSessionData(sessionSeconds, sessionStartTime = null) {
+    const limits = VALIDATION_LIMITS;
+    
+    // Basic session duration validation
+    if (typeof sessionSeconds !== 'number' || sessionSeconds < limits.MIN_SESSION_SECONDS) {
+        console.warn('Session validation: Duration too short', sessionSeconds);
+        return Math.max(limits.MIN_SESSION_SECONDS, sessionSeconds || 0);
+    }
+    
+    if (sessionSeconds > limits.MAX_SESSION_MINUTES * 60) {
+        console.warn('Session validation: Duration too long', sessionSeconds);
+        return limits.MAX_SESSION_MINUTES * 60;
+    }
+    
+    // Timestamp validation if provided
+    if (sessionStartTime && typeof sessionStartTime === 'number') {
+        const now = Date.now();
+        const actualDuration = Math.floor((now - sessionStartTime) / 1000);
+        const reportedDuration = Math.floor(sessionSeconds);
+        
+        // Allow 10% tolerance for timing differences and pauses
+        const tolerance = Math.max(60, actualDuration * 0.1); // At least 1 minute tolerance
+        
+        if (Math.abs(actualDuration - reportedDuration) > tolerance) {
+            console.warn('Session validation: Time mismatch detected', {
+                actual: actualDuration,
+                reported: reportedDuration,
+                diff: Math.abs(actualDuration - reportedDuration)
+            });
+            // Use the smaller of the two values to be conservative
+            return Math.min(actualDuration, reportedDuration, limits.MAX_SESSION_MINUTES * 60);
+        }
+    }
+    
+    return Math.floor(sessionSeconds);
+}
+
+function detectSuspiciousActivity(userData) {
+    if (!userData || typeof userData !== 'object') return [];
+    
+    const warnings = [];
+    const limits = VALIDATION_LIMITS;
+    
+    // Check for impossible daily activity
+    if (typeof userData.todaySessions === 'number' && userData.todaySessions > limits.MAX_DAILY_SESSIONS) {
+        warnings.push(`Excessive daily sessions: ${userData.todaySessions}`);
+    }
+    
+    // Check daily focus time
+    const today = getLocalDateKey();
+    if (userData.weeklyFocusSeconds && userData.weeklyFocusSeconds[today]) {
+        const todayMinutes = userData.weeklyFocusSeconds[today] / 60;
+        if (todayMinutes > limits.MAX_DAILY_MINUTES) {
+            warnings.push(`Excessive daily focus time: ${todayMinutes.toFixed(1)} minutes`);
+        }
+    }
+    
+    // Check streak vs account existence (if we have creation date)
+    if (userData.createdAt && typeof userData.streakCount === 'number') {
+        const accountAgeMs = Date.now() - userData.createdAt;
+        const accountAgeDays = Math.floor(accountAgeMs / (24 * 60 * 60 * 1000));
+        
+        if (userData.streakCount > accountAgeDays + 1) { // +1 for today
+            warnings.push(`Streak longer than account age: ${userData.streakCount} days vs ${accountAgeDays} account age`);
+        }
+    }
+    
+    // Check for unrealistic session lengths
+    if (typeof userData.longestSession === 'number' && userData.longestSession > limits.MAX_SESSION_MINUTES) {
+        warnings.push(`Unrealistic longest session: ${userData.longestSession} minutes`);
+    }
+    
+    // Check total focus time vs session count ratio
+    if (typeof userData.totalFocusMinutes === 'number' && typeof userData.totalSessions === 'number') {
+        if (userData.totalSessions > 0) {
+            const avgSessionMinutes = userData.totalFocusMinutes / userData.totalSessions;
+            if (avgSessionMinutes > limits.MAX_SESSION_MINUTES) {
+                warnings.push(`Unrealistic average session length: ${avgSessionMinutes.toFixed(1)} minutes`);
+            }
+        }
+    }
+    
+    // Check for suspicious streak progression
+    const streakJump = detectSuspiciousStreakProgression(userData);
+    if (streakJump.isSuspicious) {
+        warnings.push(`Suspicious streak progression: ${streakJump.reason}`);
+    }
+    
+    // Log warnings for monitoring (but don't break functionality)
+    if (warnings.length > 0) {
+        console.warn('Suspicious activity detected:', warnings);
+    }
+    
+    return warnings;
+}
+
+// Track previous streak values for progression validation
+let streakHistory = {
+    lastKnownStreak: null,
+    lastValidationDate: null,
+    streakChangeLog: [] // Keep last 10 changes for pattern analysis
+};
+
+function detectSuspiciousStreakProgression(userData) {
+    const result = { isSuspicious: false, reason: '', action: 'none' };
+    
+    if (!userData || typeof userData.streakCount !== 'number') {
+        return result;
+    }
+    
+    const currentStreak = userData.streakCount;
+    const today = getLocalDateKey();
+    
+    // Initialize streak tracking if first time
+    if (streakHistory.lastKnownStreak === null) {
+        streakHistory.lastKnownStreak = currentStreak;
+        streakHistory.lastValidationDate = today;
+        return result;
+    }
+    
+    // Skip if same day (avoid multiple validations per day)
+    if (streakHistory.lastValidationDate === today) {
+        return result;
+    }
+    
+    const previousStreak = streakHistory.lastKnownStreak;
+    const streakChange = currentStreak - previousStreak;
+    const daysSinceLastCheck = diffLocalDateKeysDays(streakHistory.lastValidationDate, today);
+    
+    // Normal progression: streak can only increase by 1 per day maximum
+    const maxPossibleIncrease = Math.max(1, daysSinceLastCheck); // Allow catch-up for offline days
+    
+    // Detect suspicious jumps
+    if (streakChange > maxPossibleIncrease) {
+        result.isSuspicious = true;
+        result.reason = `Streak jumped from ${previousStreak} to ${currentStreak} in ${daysSinceLastCheck} day(s)`;
+        result.action = 'cap_to_realistic';
+        
+        // Auto-correct: Set streak to maximum realistic value
+        const correctedStreak = previousStreak + maxPossibleIncrease;
+        userData.streakCount = correctedStreak;
+        userData.bestStreak = Math.max(userData.bestStreak || 0, correctedStreak);
+        
+        result.reason += ` - corrected to ${correctedStreak}`;
+        
+        console.warn('🚨 Streak manipulation detected and corrected:', {
+            previous: previousStreak,
+            attempted: currentStreak,
+            corrected: correctedStreak,
+            daysElapsed: daysSinceLastCheck
+        });
+    }
+    
+    // Check for impossible negative jumps (streak should never decrease unless reset)
+    else if (streakChange < -1 && currentStreak > 0) {
+        // Streaks can reset to 1, but shouldn't randomly decrease to middle values
+        if (currentStreak > 1 && currentStreak < previousStreak - 1) {
+            result.isSuspicious = true;
+            result.reason = `Unusual streak decrease from ${previousStreak} to ${currentStreak}`;
+        }
+    }
+    
+    // Log streak change for pattern analysis
+    streakHistory.streakChangeLog.push({
+        date: today,
+        from: previousStreak,
+        to: currentStreak,
+        change: streakChange,
+        daysElapsed: daysSinceLastCheck
+    });
+    
+    // Keep only last 10 changes
+    if (streakHistory.streakChangeLog.length > 10) {
+        streakHistory.streakChangeLog = streakHistory.streakChangeLog.slice(-10);
+    }
+    
+    // Detect patterns of manipulation
+    if (streakHistory.streakChangeLog.length >= 3) {
+        const recentChanges = streakHistory.streakChangeLog.slice(-3);
+        const suspiciousJumps = recentChanges.filter(change => change.change > change.daysElapsed).length;
+        
+        if (suspiciousJumps >= 2) {
+            result.isSuspicious = true;
+            result.reason += ' - Pattern of suspicious increases detected';
+        }
+    }
+    
+    // Update tracking
+    streakHistory.lastKnownStreak = userData.streakCount; // Use corrected value
+    streakHistory.lastValidationDate = today;
+    
+    return result;
+}
+
+function initializeStreakTracking(userData) {
+    if (userData && typeof userData.streakCount === 'number') {
+        streakHistory.lastKnownStreak = userData.streakCount;
+        streakHistory.lastValidationDate = getLocalDateKey();
+        streakHistory.streakChangeLog = [];
+        
+        console.log('Streak tracking initialized:', {
+            currentStreak: userData.streakCount,
+            date: getLocalDateKey()
+        });
+    }
 }
 
 // ===================================================================================
@@ -2300,22 +5482,38 @@ function playAmbientSound(key) {
     stopAmbientSound();
 
     if (cfg.type === 'element' && cfg.el) {
+        // Use the existing white noise HTML audio element
         ambientAudio = cfg.el;
+        currentAmbientKey = key;
+        if (ambientAudio) {
+            ambientAudio.currentTime = 0;
+            ambientAudio.loop = true;
+            ambientAudio.volume = 0.7;
+            ambientAudio.play().catch(e => console.error('Ambient play failed:', e));
+            if (btn) btn.textContent = '🔇 Stop Noise';
+        }
     } else if (cfg.file) {
+        // Create or reuse cached Audio objects for specific sound files
         if (!ambientCache[cfg.file]) {
             const a = new Audio(`assets/sounds/${cfg.file}`);
             a.loop = true;
+            a.volume = 0.7;
             ambientCache[cfg.file] = a;
         }
         ambientAudio = ambientCache[cfg.file];
-    }
-    currentAmbientKey = key;
-    if (ambientAudio) {
-        ambientAudio.currentTime = 0;
-        ambientAudio.loop = true;
-        ambientAudio.volume = 1.0;
-        ambientAudio.play().catch(e => console.error('Ambient play failed:', e));
-        if (btn) btn.textContent = '🔇 Stop Noise';
+        currentAmbientKey = key;
+        
+        if (ambientAudio) {
+            ambientAudio.currentTime = 0;
+            // Play the specific sound file
+            ambientAudio.play().then(() => {
+                if (btn) btn.textContent = '🔇 Stop Noise';
+                console.log(`Playing ${cfg.file}`);
+            }).catch(e => {
+                console.error(`Failed to play ${cfg.file}:`, e);
+                if (btn) btn.textContent = '🎧 Play Noise';
+            });
+        }
     }
 }
 
@@ -2394,10 +5592,96 @@ function handleLogin(e) {
         });
 }
 
-function handleLogout() {
-    signOut(auth).catch((error) => {
-        console.error("Logout error:", error);
-    });
+async function handleLogout() {
+    console.log('\ud83d\udeaa Starting complete logout process...');
+    
+    try {
+        // Stop all timers and sessions immediately
+        if (timerInterval) {
+            clearInterval(timerInterval);
+            timerInterval = null;
+        }
+        isRunning = false;
+        
+        // Stop presence and clean up documents
+        console.log('\ud83d\uded1 Stopping presence and cleaning up...');
+        await stopPresence();
+        
+        // Stop all other services
+        stopLeaderboard();
+        
+        // Clear all authentication state completely
+        console.log('\ud83e\uddfc Clearing all authentication state...');
+        
+        // Sign out from Firebase (this will trigger onAuthStateChanged)
+        await signOut(auth);
+        
+        // Force clear any cached auth state
+        localStorage.removeItem('firebase:authUser:[DEFAULT]');
+        localStorage.removeItem('firebase:persistence:[DEFAULT]');
+        
+        // Clear any anonymous auth tokens that might persist
+        const authKeys = Object.keys(localStorage).filter(key => key.includes('firebase') || key.includes('auth'));
+        authKeys.forEach(key => {
+            console.log('\ud83e\uddfc Clearing auth key:', key);
+            localStorage.removeItem(key);
+        });
+        
+        // Reset application state completely
+        currentUserData = getDefaultUserData();
+        userDataRef = null;
+        
+        console.log('\u2705 Complete logout successful - ready for fresh start');
+        
+    } catch (error) {
+        console.error('\u274c Logout error:', error);
+        
+        // Force logout even if there are errors
+        try {
+            await signOut(auth);
+            localStorage.clear(); // Nuclear option if there are persistent issues
+            console.log('\u26a0\ufe0f Forced logout completed with localStorage clear');
+        } catch (forceError) {
+            console.error('\u274c Even forced logout failed:', forceError);
+        }
+    }
+}
+
+let __googleInProgress = false;
+async function handleGoogleSignIn() {
+    if (__googleInProgress) return;
+    __googleInProgress = true;
+    const btn = document.getElementById('googleSignInBtn');
+    if (btn) btn.disabled = true;
+    try {
+        const provider = new GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: 'select_account' });
+
+        // If we already have an anonymous session (started for presence), upgrade it with a POPUP
+        if (auth.currentUser && auth.currentUser.isAnonymous) {
+            await linkWithPopup(auth.currentUser, provider);
+            console.log('Anonymous account upgraded with Google via popup');
+        } else {
+            // No current user: normal Google sign-in with popup
+            await signInWithPopup(auth, provider);
+        }
+        // onAuthStateChanged will load/merge user data
+    } catch (e) {
+        console.error('Google sign-in failed:', e);
+        if (DOMElements.authError) {
+            const map = {
+                'auth/unauthorized-domain': 'This domain is not authorized for Google sign-in. Please add it in Firebase console.',
+                'auth/popup-blocked': 'Popup was blocked by your browser. Please allow popups for this site and try again.',
+                'auth/cancelled-popup-request': 'Another sign-in attempt was in progress. Please try again.',
+                'auth/popup-closed-by-user': 'Popup was closed before completing sign-in. Please try again.',
+                'auth/operation-not-supported-in-this-environment': 'Popup flow not supported in this environment. Please open in a regular browser window.',
+            };
+            DOMElements.authError.textContent = map[e.code] || (e && e.message) || 'Google sign-in failed. Please try again.';
+        }
+    } finally {
+        __googleInProgress = false;
+        if (btn) btn.disabled = false;
+    }
 }
 
 function showLoginForm() {
@@ -2412,30 +5696,287 @@ function showSignupForm() {
 
 function updateCornerWidget() {
     const now = new Date();
+
+    // Start boundaries (local time)
     const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
     const startOfYear = new Date(now.getFullYear(), 0, 1);
+
+    // End boundaries are exclusive (start of next period) to avoid >100%
     const endOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-    const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-    const endOfYear = new Date(now.getFullYear() + 1, 0, 0);
-    
-    const dayProgress = (now - startOfDay) / (endOfDay - startOfDay) * 100;
-    const monthProgress = (now - startOfMonth) / (endOfMonth - startOfMonth) * 100;
-    const yearProgress = (now - startOfYear) / (endOfYear - startOfYear) * 100;
-    
-    document.getElementById('dayProgressBar').style.width = `${dayProgress}%`;
-    document.getElementById('monthProgressBar').style.width = `${monthProgress}%`;
-    document.getElementById('yearProgressBar').style.width = `${yearProgress}%`;
-    
-    document.getElementById('dayProgressPercent').textContent = `${Math.round(dayProgress)}%`;
-    document.getElementById('monthProgressPercent').textContent = `${Math.round(monthProgress)}%`;
-    document.getElementById('yearProgressPercent').textContent = `${Math.round(yearProgress)}%`;
+    const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+    const endOfYear = new Date(now.getFullYear() + 1, 0, 1);
+
+    const clamp01 = (v) => Math.max(0, Math.min(1, v));
+
+    const dayP = clamp01((now - startOfDay) / (endOfDay - startOfDay)) * 100;
+    const monthP = clamp01((now - startOfMonth) / (endOfMonth - startOfMonth)) * 100;
+    const yearP = clamp01((now - startOfYear) / (endOfYear - startOfYear)) * 100;
+
+    // Apply widths (cap at 100%)
+    document.getElementById('dayProgressBar').style.width = `${dayP}%`;
+    document.getElementById('monthProgressBar').style.width = `${monthP}%`;
+    document.getElementById('yearProgressBar').style.width = `${yearP}%`;
+
+    // Display whole percentages
+    document.getElementById('dayProgressPercent').textContent = `${Math.round(dayP)}%`;
+    document.getElementById('monthProgressPercent').textContent = `${Math.round(monthP)}%`;
+    document.getElementById('yearProgressPercent').textContent = `${Math.round(yearP)}%`;
 }
 
 function getYoutubeVideoId(url) {
     const regExp = /^.*((youtu.be\/)|(v\/)|(\/u\/\w\/)|(embed\/)|(watch\?))\??v?=?([^#&?]*).*/;
     const match = url.match(regExp);
     return (match && match[7].length === 11) ? match[7] : false;
+}
+
+// Show modal for video player close options
+function showVideoCloseOptionsModal() {
+    // Remove any existing modal first
+    const existingModal = document.querySelector('.video-close-modal');
+    if (existingModal) {
+        existingModal.remove();
+    }
+    
+    const modal = document.createElement('div');
+    modal.className = 'modal visible video-close-modal';
+    modal.innerHTML = `
+        <div class="modal-content" style="max-width: 420px; text-align: center;">
+            <h3>🎬 Close Video Player</h3>
+            <p>What would you like to do with the video?</p>
+            <div style="display: flex; flex-direction: column; gap: 1rem; margin-top: 1.5rem;">
+                <button class="video-option-btn" id="keepAudioBtn" style="
+                    background: #4caf50; 
+                    color: white; 
+                    border: none; 
+                    padding: 12px 20px; 
+                    border-radius: 8px; 
+                    cursor: pointer;
+                    font-size: 14px;
+                    font-weight: 500;
+                    transition: all 0.2s ease;
+                ">
+                    🎵 Keep Audio Playing (Hide Video)
+                </button>
+                <button class="video-option-btn" id="stopVideoBtn" style="
+                    background: #f44336; 
+                    color: white; 
+                    border: none; 
+                    padding: 12px 20px; 
+                    border-radius: 8px; 
+                    cursor: pointer;
+                    font-size: 14px;
+                    font-weight: 500;
+                    transition: all 0.2s ease;
+                ">
+                    ⏹️ Stop Video Completely
+                </button>
+                <button class="video-option-btn" id="cancelCloseBtn" style="
+                    background: #757575; 
+                    color: white; 
+                    border: none; 
+                    padding: 10px 20px; 
+                    border-radius: 8px; 
+                    cursor: pointer;
+                    font-size: 14px;
+                    font-weight: 400;
+                    transition: all 0.2s ease;
+                ">
+                    Cancel
+                </button>
+            </div>
+        </div>
+    `;
+    
+    document.body.appendChild(modal);
+    
+    // Add hover effects
+    const buttons = modal.querySelectorAll('.video-option-btn');
+    buttons.forEach(btn => {
+        btn.addEventListener('mouseenter', () => {
+            btn.style.transform = 'translateY(-2px)';
+            btn.style.boxShadow = '0 4px 12px rgba(0,0,0,0.2)';
+        });
+        btn.addEventListener('mouseleave', () => {
+            btn.style.transform = 'translateY(0)';
+            btn.style.boxShadow = 'none';
+        });
+    });
+    
+    // Keep audio playing (hide video player but continue audio)
+    document.getElementById('keepAudioBtn').addEventListener('click', () => {
+        DOMElements.pipPlayer.container.classList.add('hidden');
+        // Keep video playing for audio, don't pause
+        console.log('Video hidden, audio continues playing in background');
+        
+        // Show a small indicator that audio is playing
+        showBackgroundAudioIndicator();
+        
+        modal.remove();
+    });
+    
+    // Stop video completely
+    document.getElementById('stopVideoBtn').addEventListener('click', () => {
+        DOMElements.pipPlayer.container.classList.add('hidden');
+        stopYoutubeAudioSafely();
+        hideBackgroundAudioIndicator();
+        console.log('Video stopped completely');
+        modal.remove();
+    });
+    
+    // Cancel - keep video player open
+    document.getElementById('cancelCloseBtn').addEventListener('click', () => {
+        modal.remove();
+    });
+    
+    // Close on outside click
+    modal.addEventListener('click', (e) => {
+        if (e.target === modal) {
+            modal.remove();
+        }
+    });
+}
+
+// Show background audio indicator (compact tray controls)
+function showBackgroundAudioIndicator() {
+    // Remove existing indicator first
+    hideBackgroundAudioIndicator();
+
+    const indicator = document.createElement('div');
+    indicator.id = 'backgroundAudioIndicator';
+
+    // Compute a bottom offset so it sits ABOVE the corner widget (day/month/year bars)
+    let bottomOffset = 20; // default fallback
+    try {
+        const cw = document.getElementById('cornerWidget');
+        if (cw) {
+            const rect = cw.getBoundingClientRect();
+            if (rect.height > 0) bottomOffset = Math.max(20, Math.round(rect.height) + 28);
+        }
+    } catch {}
+
+    // Determine initial state
+    let isPlaying = false;
+    try {
+        if (youtubePlayer && typeof youtubePlayer.getPlayerState === 'function') {
+            isPlaying = youtubePlayer.getPlayerState() === 1; // 1 = playing
+        }
+    } catch {}
+
+    indicator.innerHTML = `
+        <div style="
+            position: fixed;
+            bottom: ${bottomOffset}px;
+            right: 20px;
+            background: rgba(0,0,0,0.8);
+            color: white;
+            padding: 10px 15px;
+            border-radius: 25px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            z-index: 1000;
+            font-size: 14px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255,255,255,0.2);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        ">
+            <span id="audioEmoji" style="animation: pulse 2s infinite;">🎵</span>
+            <span id="audioStatusText">${isPlaying ? 'Audio Playing' : 'Audio Paused'}</span>
+            <button id="showVideoBtn" style="
+                background: #4caf50;
+                border: none;
+                color: white;
+                padding: 4px 8px;
+                border-radius: 12px;
+                font-size: 12px;
+                cursor: pointer;
+                margin-left: 8px;
+            ">Show</button>
+            <button id="stopAudioBtn" style="
+                background: #f44336;
+                border: none;
+                color: white;
+                padding: 4px 8px;
+                border-radius: 12px;
+                font-size: 12px;
+                cursor: pointer;
+            ">Stop</button>
+        </div>
+    `;
+
+    document.body.appendChild(indicator);
+
+    // Add CSS animation for pulse effect
+    if (!document.getElementById('audioIndicatorStyles')) {
+        const style = document.createElement('style');
+        style.id = 'audioIndicatorStyles';
+        style.textContent = `
+            @keyframes pulse {
+                0% { opacity: 1; transform: scale(1); }
+                50% { opacity: 0.7; transform: scale(1.1); }
+                100% { opacity: 1; transform: scale(1); }
+            }
+        `;
+        document.head.appendChild(style);
+    }
+
+    const statusTextEl = indicator.querySelector('#audioStatusText');
+    const stopBtn = indicator.querySelector('#stopAudioBtn');
+
+    // Show video player button
+    indicator.querySelector('#showVideoBtn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        DOMElements.pipPlayer.container.classList.remove('hidden');
+        hideBackgroundAudioIndicator();
+    });
+
+    // Stop audio button
+    stopBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        try {
+            stopYoutubeAudioSafely();
+        } catch (err) {
+            console.warn('Stop audio failed:', err);
+        }
+        hideBackgroundAudioIndicator();
+    });
+
+    // Click indicator background to show video
+    indicator.addEventListener('click', () => {
+        DOMElements.pipPlayer.container.classList.remove('hidden');
+        hideBackgroundAudioIndicator();
+    });
+}
+
+// Hide background audio indicator
+function hideBackgroundAudioIndicator() {
+    const indicator = document.getElementById('backgroundAudioIndicator');
+    if (indicator) {
+        indicator.remove();
+    }
+}
+
+// Robustly stop the YouTube PiP audio even if player state is quirky
+function stopYoutubeAudioSafely() {
+    try {
+        if (youtubePlayer && typeof youtubePlayer.stopVideo === 'function') {
+            youtubePlayer.stopVideo(); // Hard stop
+            return;
+        }
+        if (youtubePlayer && typeof youtubePlayer.pauseVideo === 'function') {
+            youtubePlayer.pauseVideo();
+            return;
+        }
+        // Fallback: send postMessage to iframe to pause
+        const iframe = document.getElementById('player');
+        if (iframe && iframe.contentWindow) {
+            iframe.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'pauseVideo', args: [] }), '*');
+        }
+    } catch (e) {
+        console.warn('Failed to stop YouTube audio safely:', e);
+    }
 }
 
 function applyTheme(type, path) {
@@ -2448,7 +5989,9 @@ function applyTheme(type, path) {
     } else if (type === 'youtube') {
         document.body.style.backgroundImage = '';
         if (container) {
-            container.innerHTML = `<iframe src="https://www.youtube.com/embed/${path}?autoplay=1&mute=1&loop=1&playlist=${path}&controls=0&modestbranding=1&rel=0" frameborder="0" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;
+            container.innerHTML = `<iframe 
+src="https://www.youtube.com/embed/${path}?autoplay=1&mute=1&loop=1&playlist=${path}&controls=0&modestbranding=1&rel=0&showinfo=0&iv_load_policy=3&disablekb=1&fs=0&cc_load_policy=0&playsinline=1" 
+frameborder="0" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;
         }
         currentUserData.theme = { backgroundPath: null, youtubeVideoId: path };
     }
@@ -2464,7 +6007,7 @@ function loadTheme() {
             document.body.style.backgroundImage = `url(${currentUserData.theme.backgroundPath})`;
         } else if (currentUserData.theme.youtubeVideoId) {
             if (container) {
-                container.innerHTML = `<iframe src="https://www.youtube.com/embed/${currentUserData.theme.youtubeVideoId}?autoplay=1&mute=1&loop=1&playlist=${currentUserData.theme.youtubeVideoId}&controls=0&modestbranding=1&rel=0" frameborder="0" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;
+                container.innerHTML = `<iframe src="https://www.youtube.com/embed/${currentUserData.theme.youtubeVideoId}?autoplay=1&mute=1&loop=1&playlist=${currentUserData.theme.youtubeVideoId}&controls=0&modestbranding=1&rel=0&showinfo=0&iv_load_policy=3&disablekb=1&fs=0&cc_load_policy=0&playsinline=1" frameborder="0" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;
             }
         }
     }
@@ -2550,7 +6093,7 @@ function spawnAmbientParticles(effect) {
             const size = 12 + Math.random() * 12;
             el.style.width = `${size}px`;
             el.style.height = `${size}px`;
-            el.style.backgroundImage = "url('data:image/svg+xml;utf8,<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 50 50\"><path fill=\"%23FFC0CB\" d=\"M25 38.2c-1-5.1-4.7-9.3-9.5-12.2 4.9-2.9 8.6-7.1 9.5-12.2 1 5.1 4.7 9.3 9.5 12.2-4.9 2.9-8.6 7.1-9.5 12.2z\"/></svg>')";
+            el.style.backgroundImage = "url('assets/images/petal.png')";
             el.style.backgroundSize = 'contain';
             el.style.backgroundRepeat = 'no-repeat';
             p.vy = 35 + Math.random() * 25;
@@ -2651,6 +6194,7 @@ function switchTab(tabName) {
     document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
     document.querySelector(`.tab[data-tab="${tabName}"]`).classList.add('active');
     document.getElementById(`${tabName}Container`).classList.add('active');
+    if (tabName === 'weekly') { try { renderWeeklyReport(); } catch {} }
 }
 
 function formatMinutesPretty(totalMinutes) {
@@ -2674,6 +6218,20 @@ function formatDurationPretty(totalSeconds) {
     return parts.join(' ');
 }
 
+// Weekly time formatting for task analysis
+function formatWeeklyTime(totalSeconds) {
+    if (!Number.isFinite(totalSeconds) || totalSeconds <= 0) return '0m';
+    if (totalSeconds >= 3600) {
+        const hours = (totalSeconds / 3600);
+        return `${hours.toFixed(2)}h`;
+    } else if (totalSeconds >= 60) {
+        const minutes = Math.round(totalSeconds / 60);
+        return `${minutes}m`;
+    } else {
+        return `${Math.round(totalSeconds)}s`;
+    }
+}
+
 function ensureFocusedTaskIndicator() {
     if (document.getElementById('focusedTaskIndicator')) return;
     const indicator = document.createElement('div');
@@ -2687,6 +6245,256 @@ function ensureFocusedTaskIndicator() {
         const ts = document.getElementById('timer-section');
         if (ts) ts.prepend(indicator);
     }
+}
+
+// ========================= Weekly Report =========================
+let __lastWeeklyReport = null;
+function buildWeeklyReport() {
+    const today = getLocalDateKey();
+    const base = dateKeyToLocalDate(today);
+    const days = [];
+    for (let i = 6; i >= 0; i--) {
+        const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() - i);
+        days.push(getLocalDateKey(d));
+    }
+    const gs = (o, k) => (o && typeof o[k] === 'number') ? o[k] : 0;
+    const gi = (o, k) => (o && typeof o[k] === 'number') ? o[k] : 0;
+
+    let weeklySec = 0;
+    let sessions = 0;
+    let completed = 0;
+    let early = 0;
+    let anonSec = 0;
+    let anonSessions = 0;
+
+    days.forEach(k => {
+        weeklySec += Math.max(0, gs(currentUserData.weeklyFocusSeconds || {}, k));
+        sessions += Math.max(0, gi(currentUserData.weeklySessions || {}, k));
+        completed += Math.max(0, gi(currentUserData.weeklyCompletedSessions || {}, k));
+        early += Math.max(0, gi(currentUserData.weeklyEarlyEndedSessions || {}, k));
+        anonSec += Math.max(0, gs(currentUserData.weeklyAnonymousSeconds || {}, k));
+        anonSessions += Math.max(0, gi(currentUserData.weeklyAnonymousSessions || {}, k));
+    });
+
+    // Aggregate category seconds and completions across last 7 days
+    const categoryTotalsSec = {};
+    const catByDate = currentUserData.weeklyCategorySecondsByDate || {};
+    days.forEach(k => {
+        const m = catByDate[k] || {};
+        Object.keys(m).forEach(cid => {
+            const sec = Math.max(0, m[cid] || 0);
+            categoryTotalsSec[cid] = (categoryTotalsSec[cid] || 0) + sec;
+        });
+    });
+    const categoryTotalsCompletions = {};
+    const compByDate = currentUserData.weeklyCategoryCompletionsByDate || {};
+    days.forEach(k => {
+        const m = compByDate[k] || {};
+        Object.keys(m).forEach(cid => {
+            const c = Math.max(0, m[cid] || 0);
+            categoryTotalsCompletions[cid] = (categoryTotalsCompletions[cid] || 0) + c;
+        });
+    });
+
+    const regularList = (currentUserData.regularTasks || []).filter(rt => rt && rt.id);
+    const dayLabels = days.map(k => {
+        const d = dateKeyToLocalDate(k);
+        const names = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+        return names[d.getDay()];
+    });
+    const tasksAll = regularList
+        .map(rt => {
+            const cid = String(rt.id);
+            const totalSec = Math.max(0, Math.round(categoryTotalsSec[cid] || 0));
+            const daily = days.map(k => Math.max(0, (catByDate[k]||{})[cid] || 0));
+            return {
+                id: cid,
+                name: rt.name || 'Task',
+                seconds: totalSec,
+                completions: categoryTotalsCompletions[cid] || 0,
+                daily
+            };
+        });
+    // Order: active first, then inactive
+    const active = tasksAll.filter(t => (t.completions > 0 || t.seconds > 0))
+        .sort((a,b) => (b.completions - a.completions) || (b.seconds - a.seconds));
+    const inactive = tasksAll.filter(t => !(t.completions > 0 || t.seconds > 0))
+        .sort((a,b) => a.name.localeCompare(b.name));
+    const tasks = [...active, ...inactive];
+
+    const avgSessionMin = sessions > 0 ? Math.round((weeklySec/60) / sessions) : 0;
+    const compRate = (completed + early) > 0 ? completed / (completed + early) : 0;
+    const disciplineScore = Math.round(compRate * 100);
+    let disciplineLabel = '—';
+    if ((completed + early) > 0) {
+        if (disciplineScore >= 90) disciplineLabel = 'Excellent';
+        else if (disciplineScore >= 75) disciplineLabel = 'Strong';
+        else if (disciplineScore >= 60) disciplineLabel = 'Moderate';
+        else if (disciplineScore >= 40) disciplineLabel = 'Needs Consistency';
+        else disciplineLabel = 'Work in Progress';
+    }
+
+    return {
+        focusMinutes: Math.round(weeklySec/60),
+        sessions,
+        avgSessionMinutes: avgSessionMin,
+        completionRatePct: Math.round(compRate * 100),
+        disciplineScore,
+        disciplineLabel,
+        tasks,
+        dayLabels,
+        anonymous: { minutes: Math.round(anonSec/60), sessions: anonSessions }
+    };
+}
+
+function renderWeeklyReport() {
+    const r = buildWeeklyReport();
+    __lastWeeklyReport = r;
+    const setText = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+    setText('wrFocusTime', formatMinutesPretty(r.focusMinutes));
+    setText('wrSessions', String(r.sessions));
+    setText('wrAvgSession', formatMinutesPretty(r.avgSessionMinutes));
+    setText('wrCompletionRate', `${r.completionRatePct}%`);
+    setText('wrDiscipline', `${r.disciplineScore}`);
+    setText('wrDisciplineLabel', r.disciplineLabel);
+
+    const list = document.getElementById('weeklyTaskAnalysisList');
+    if (list) {
+        list.innerHTML = '';
+        if (r.tasks.length === 0) {
+            const li = document.createElement('li');
+            li.classList.add('placeholder');
+            li.innerHTML = '<span class="name">No regular tasks added</span><span class="value">Add tasks in Settings</span>';
+            list.appendChild(li);
+        } else {
+            const maxSec = Math.max(1, ...r.tasks.map(t => t.seconds||0));
+            // Determine split between active and inactive
+            const hasActive = r.tasks.some(t => (t.completions>0 || t.seconds>0));
+            r.tasks.forEach((t, idx) => {
+                const li = document.createElement('li');
+                if (t.completions===0 && t.seconds===0) li.classList.add('inactive');
+                const timeStr = formatWeeklyTime(t.seconds);
+                li.innerHTML = `<span class=\"rank\">${idx+1}</span><span class=\"name\">${t.name}</span><span class=\"value\">${t.completions} (${timeStr})</span>`;
+                // caret for dropdown
+                const nameEl = li.querySelector('.name');
+                if (nameEl) {
+                  const caret = document.createElement('i');
+                  caret.className = 'fas fa-chevron-down caret';
+                  nameEl.appendChild(caret);
+                }
+                // mini progress bar
+                const bar = document.createElement('div');
+                bar.className = 'mini-bar';
+                const inner = document.createElement('span');
+                const pct = Math.max(0, Math.min(100, (t.seconds / maxSec) * 100));
+                inner.style.width = pct + '%';
+                bar.appendChild(inner);
+                li.appendChild(bar);
+                // click to toggle inline dropdown (ignore clicks inside dropdown)
+                li.dataset.taskIndex = String(idx);
+                li.addEventListener('click', (e) => {
+                  if (e.target && e.target.closest && e.target.closest('.weekly-task-dropdown')) return;
+                  toggleWeeklyTaskDropdown(idx, li);
+                });
+                list.appendChild(li);
+            });
+        }
+    }
+
+    const anon = document.getElementById('weeklyAnonymousSummary');
+    if (anon) {
+        anon.textContent = `${formatMinutesPretty(r.anonymous.minutes)} across ${r.anonymous.sessions} session(s)`;
+    }
+}
+
+function openWeeklyTaskDrilldown(taskIndex) {
+    try {
+        const modal = document.getElementById('weeklyTaskDrilldownModal');
+        const title = document.getElementById('weeklyDrilldownTitle');
+        const list = document.getElementById('weeklyDrilldownDailyList');
+        if (!modal || !title || !list) return;
+        const r = __lastWeeklyReport;
+        if (!r) return;
+        const t = r.tasks[taskIndex];
+        if (!t) return;
+        title.textContent = `${t.name} — weekly breakdown`;
+        list.innerHTML = '';
+        const days = r.dayLabels || [];
+        const d = t.daily || [];
+        for (let i = 0; i < days.length; i++) {
+            const li = document.createElement('li');
+            const timeStr = formatWeeklyTime(d[i] || 0);
+            li.innerHTML = `<span class=\"rank\">${i+1}</span><span class=\"name\">${days[i]}</span><span class=\"value\">${timeStr}</span>`;
+            list.appendChild(li);
+        }
+        // prevent background scroll and show modal
+        document.body.classList.add('modal-open');
+        modal.classList.add('visible');
+    } catch {}
+}
+
+// close modal
+(function(){
+  const btn = document.getElementById('closeWeeklyDrilldownBtn');
+  if (btn) btn.addEventListener('click', () => {
+    const modal = document.getElementById('weeklyTaskDrilldownModal');
+    if (modal) modal.classList.remove('visible');
+    document.body.classList.remove('modal-open');
+  });
+  const overlay = document.getElementById('weeklyTaskDrilldownModal');
+  if (overlay) overlay.addEventListener('click', (e) => {
+    if (e.target === overlay) {
+      overlay.classList.remove('visible');
+      document.body.classList.remove('modal-open');
+    }
+  });
+})();
+
+function toggleWeeklyTaskDropdown(taskIndex, liEl) {
+  try {
+    const r = __lastWeeklyReport; if (!r) return;
+    const t = r.tasks[taskIndex]; if (!t) return;
+    const container = document.getElementById('weeklyTaskAnalysisList'); if (!container) return;
+
+    // If this one is already open, close it and return
+    const existing = liEl.querySelector('.weekly-task-dropdown');
+    if (existing) { existing.remove(); liEl.classList.remove('open'); return; }
+
+    // Close others first
+    container.querySelectorAll('.weekly-task-dropdown').forEach(dd => { const parent = dd.parentElement; if (parent) parent.classList.remove('open'); dd.remove(); });
+
+    // Build dropdown (no bars, just days and time)
+    const dd = document.createElement('div');
+    dd.className = 'weekly-task-dropdown';
+    const days = r.dayLabels || [];
+    const daily = t.daily || [];
+    for (let i = 0; i < days.length; i++) {
+      const row = document.createElement('div'); row.className = 'day-row';
+      const dn = document.createElement('div'); dn.className = 'day-name'; dn.textContent = days[i];
+      const spacer = document.createElement('div'); spacer.style.height = '6px'; // visual spacer replacing bar
+      const time = document.createElement('div'); time.className = 'day-time'; time.textContent = formatWeeklyTime(daily[i]||0);
+      row.appendChild(dn); row.appendChild(spacer); row.appendChild(time);
+      dd.appendChild(row);
+    }
+    liEl.appendChild(dd);
+    // small async to trigger transition
+    requestAnimationFrame(() => { dd.classList.add('open'); liEl.classList.add('open'); });
+  } catch {}
+}
+
+function maybeShowWeeklyReportPopup() {
+    try {
+        const now = new Date();
+        // Sunday in local time
+        const isSunday = now.getDay() === 0;
+        const key = getLocalDateKey(now);
+        const shownKey = localStorage.getItem('youfloww_weekly_popup_shown');
+        if (isSunday && shownKey !== key) {
+            openStats();
+            switchTab('weekly');
+            localStorage.setItem('youfloww_weekly_popup_shown', key);
+        }
+    } catch {}
 }
 
 function updateFocusedTaskIndicator() {
@@ -2716,20 +6524,22 @@ function getFocusedTaskRemainingSeconds() {
 }
 
 function applyTaskTimerOverride() {
+    // Only apply timer override when no session is active (not running AND not paused)
+    if (isRunning || sessionStartTime !== null) {
+        return; // Don't change timer during active sessions
+    }
+    
     const remainingSec = getFocusedTaskRemainingSeconds();
     if (remainingSec && remainingSec > 0) {
-        // Override work session to remaining time; do not alter break logic until session ends
+        // Override work session to remaining time only when no session is active
         workDuration = remainingSec;
-if (!isRunning && sessionStartTime === null) {
-            // Keep status fixed, only update timer when not in a paused session
-            isWorkSession = true;
-            timeLeft = remainingSec;
-            updateTimerDisplay();
-        }
+        isWorkSession = true;
+        timeLeft = remainingSec;
+        updateTimerDisplay();
     } else {
         // Restore defaults when no focus or nothing remaining
         if (baseWorkDuration) workDuration = baseWorkDuration;
-if (!isRunning && isWorkSession && sessionStartTime === null) {
+        if (isWorkSession) {
             timeLeft = workDuration;
             updateTimerDisplay();
         }
@@ -2756,19 +6566,20 @@ function showStreakAnimation(type, count) {
 function renderCharts() {
     // Weekly focus chart (in hours)
     const weeklyData = currentUserData.weeklyFocus || {};
-    const last7Days = [...Array(7)].map((_, i) => {
+    // Build last 7 local-day keys in chronological order
+    const last7Days = [...Array(7)].map((_, idx) => {
         const d = new Date();
-        d.setDate(d.getDate() - i);
-        return d.toISOString().slice(0, 10);
-    }).reverse();
+        d.setDate(d.getDate() - (6 - idx));
+        return getLocalDateKey(d);
+    });
     const barCtx = document.getElementById('barChart').getContext('2d');
     if (window.barChartInstance) window.barChartInstance.destroy();
     // Convert minutes to hours (rounded to 2 decimals)
-    const hoursArr = last7Days.map(d => ((weeklyData[d] || 0) / 60).toFixed(2));
+    const hoursArr = last7Days.map(k => ((weeklyData[k] || 0) / 60).toFixed(2));
     window.barChartInstance = new Chart(barCtx, {
         type: 'bar',
         data: {
-            labels: last7Days.map(d => new Date(d).toLocaleDateString('en-US', { weekday: 'short' })),
+labels: last7Days.map(k => dateKeyToLocalDate(k).toLocaleDateString('en-US', { weekday: 'short' })),
             datasets: [{
                 label: 'Focus Hours',
                 data: hoursArr,
@@ -2883,10 +6694,44 @@ function renderCharts() {
 // ===================================================================================
 document.addEventListener('DOMContentLoaded', () => {
     setupEventListeners();
+    
     // Initialize the app state after DOM is loaded
     if (isGuestMode) {
         initializeAppState();
     }
+    
+    // Start presence system for everyone (will be properly initialized based on user type)
+    console.log('🌟 DOM loaded - starting presence system immediately');
+    
+    // Try to start presence multiple times to ensure it works
+    const startPresenceWithRetry = (attempt = 1) => {
+        console.log(`🔄 Presence start attempt ${attempt}`);
+        
+        if (!presenceDocRef) {
+            startPresence().then(() => {
+                console.log(`✅ Presence started successfully on attempt ${attempt}`);
+            }).catch((e) => {
+                console.error(`❌ Presence failed on attempt ${attempt}:`, e);
+                if (attempt < 3) {
+                    setTimeout(() => startPresenceWithRetry(attempt + 1), 2000 * attempt);
+                }
+            });
+        } else {
+            console.log('✅ Presence already active');
+        }
+    };
+    
+    // Start immediately
+    startPresenceWithRetry(1);
+    
+    // Also try after a delay in case something wasn't ready
+    setTimeout(() => {
+        if (!presenceDocRef) {
+            console.log('⚡ Retry: Starting presence after delay...');
+            startPresenceWithRetry(2);
+        }
+    }, 3000);
+    
     // Render journal and timetable in Customize modal when opened
     const statsBtn = document.getElementById('statsBtn');
     if (statsBtn) {
@@ -2931,50 +6776,63 @@ function renderJournalTabEntries() {
     });
     // Add delete event listeners
     container.querySelectorAll('.delete-journal-entry-btn').forEach(btn => {
-        btn.addEventListener('click', (e) => {
+        btn.addEventListener('click', async () => {
             const date = btn.getAttribute('data-date');
-            if (confirm('Delete this journal entry?')) {
-                delete currentUserData.journalEntries[date];
-                saveUserData();
-                renderJournalTabEntries();
-                // Also update main journal/history if open
-                if (typeof loadPreviousJournalEntries === 'function') loadPreviousJournalEntries();
-            }
+            if (!confirm('Delete this journal entry?')) return;
+            try {
+                if (isGuestMode) {
+                    if (currentUserData.journalEntries) delete currentUserData.journalEntries[date];
+                    saveUserData();
+                } else if (userDataRef) {
+                    const next = { ...(currentUserData.journalEntries || {}) };
+                    delete next[date];
+                    await updateDoc(userDataRef, { journalEntries: next });
+                    currentUserData.journalEntries = next;
+                }
+            } catch (e) { console.error('Failed to delete journal entry:', e); }
+            renderJournalTabEntries();
+            if (typeof loadPreviousJournalEntries === 'function') loadPreviousJournalEntries();
         });
     });
     container.querySelectorAll('.delete-journal-image-btn').forEach(btn => {
-        btn.addEventListener('click', (e) => {
+        btn.addEventListener('click', async () => {
             const date = btn.getAttribute('data-date');
-            if (currentUserData.journalEntries[date]) {
-                currentUserData.journalEntries[date].image = null;
-                saveUserData();
-                renderJournalTabEntries();
-                // Also update main journal/history if open
-                if (typeof loadPreviousJournalEntries === 'function') loadPreviousJournalEntries();
-            }
+            try {
+                if (isGuestMode) {
+                    if (currentUserData.journalEntries[date]) currentUserData.journalEntries[date].image = null;
+                    saveUserData();
+                } else if (userDataRef) {
+                    const next = { ...(currentUserData.journalEntries || {}) };
+                    if (next[date]) next[date] = { ...(next[date]), image: null };
+                    await updateDoc(userDataRef, { journalEntries: next });
+                    currentUserData.journalEntries = next;
+                }
+            } catch (e) { console.error('Failed to delete journal image:', e); }
+            renderJournalTabEntries();
+            if (typeof loadPreviousJournalEntries === 'function') loadPreviousJournalEntries();
         });
     });
 }
 
 // Render all timetable slots in the Customize modal's Timetable tab
 function renderTimetableTabEntries() {
-    const container = document.querySelector('#timetableContainer .timetable-tab-content');
+    const container = document.getElementById('customize-timetable-list');
     if (!container) return;
     let html = '';
     if (!currentUserData.timetable || Object.keys(currentUserData.timetable).length === 0) {
-        html = '<p>No timetable slots added yet.</p>';
+        html = '<p class="timetable-note">No timetable slots added yet.</p>';
     } else {
         // Group by day
         const days = ['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
         days.forEach(day => {
             const slots = Object.entries(currentUserData.timetable).filter(([id, slot]) => slot.day === day);
             if (slots.length > 0) {
-                html += `<div class="timetable-day-group"><h4>${day.charAt(0).toUpperCase() + day.slice(1)}</h4>`;
+                html += `<div class=\"timetable-day-group\"><h4>${day.charAt(0).toUpperCase() + day.slice(1)}</h4>`;
                 slots.sort((a, b) => a[1].start.localeCompare(b[1].start)).forEach(([id, slot]) => {
-                    html += `<div class="timetable-slot-item">`;
-                    html += `<span class="timetable-slot-time">${slot.start} - ${slot.end}</span> `;
-                    html += `<span class="timetable-slot-activity">${slot.activity}</span> `;
-                    html += `<button class="delete-timetable-slot-btn" data-id="${id}"><i class="fas fa-trash"></i></button>`;
+                    html += `<div class=\"timetable-slot-item\">`;
+                    html += `<span class=\"timetable-slot-time\">${slot.start} - ${slot.end}</span>`;
+                    html += `<span class=\"timetable-slot-activity\">${slot.activity}</span>`;
+                    html += `<button class=\"delete-timetable-slot-btn\" data-id=\"${id}\"><i class=\"fas fa-trash\"></i></button>`;
                     html += `</div>`;
                 });
                 html += `</div>`;
@@ -2991,6 +6849,10 @@ function renderTimetableTabEntries() {
                     delete currentUserData.timetable[id];
                     saveUserData();
                     renderTimetableTabEntries();
+                    const activeDay = document.querySelector('.day-tab.active');
+                    if (activeDay && typeof loadTimetableForDay === 'function') {
+                        loadTimetableForDay(activeDay.dataset.day);
+                    }
                 }
             }
         });
